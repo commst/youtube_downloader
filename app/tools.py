@@ -5,6 +5,7 @@ import contextlib
 import shutil
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 from . import system
@@ -51,21 +52,20 @@ class Tools:
 
     def _copy(self) -> None:
         """도구를 사용자 폴더에 복사한다. 그래야 yt-dlp를 업데이트할 수 있다."""
-        source = Path(sys._MEIPASS) / "tools"
-        built = (source / "build.txt").read_text()
-        mark = self.folder / "build.txt"
-        if mark.is_file() and mark.read_text() == built and all((self.folder / f.name).is_file() for f in source.iterdir()):
-            return
-        self.folder.mkdir(parents=True, exist_ok=True)
-        for file in source.iterdir():
-            if file.name == mark.name:
-                continue
-            temp = self.folder / f"{file.name}.new"
-            # copy가 아니라 copyfile을 쓴다. Mac의 '인터넷에서 받음' 표시가 따라오면 실행이 막힌다.
-            shutil.copyfile(file, temp)
-            temp.chmod(0o755)
-            temp.replace(self.folder / file.name)
-        mark.write_text(built)
+        with zipfile.ZipFile(Path(sys._MEIPASS) / "tools.zip") as bundle:
+            built = bundle.read("build.txt").decode()
+            names = [n for n in bundle.namelist() if n != "build.txt"]
+            mark = self.folder / "build.txt"
+            if mark.is_file() and mark.read_text() == built and all((self.folder / n).is_file() for n in names):
+                return
+            self.folder.mkdir(parents=True, exist_ok=True)
+            for name in names:
+                temp = self.folder / f"{name}.new"
+                with bundle.open(name) as source, open(temp, "wb") as target:
+                    shutil.copyfileobj(source, target)
+                temp.chmod(0o755)
+                temp.replace(self.folder / name)
+            mark.write_text(built)
 
     async def _update(self) -> None:
         """유튜브가 자주 바뀌므로 yt-dlp를 최신으로 맞춘다. 실패하면 있는 것을 쓴다."""

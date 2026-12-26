@@ -26,7 +26,7 @@ def serve_dash(folder, *codecs):
         FFMPEG, "-v", "error", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=10:d=3",
         "-f", "lavfi", "-i", "sine=d=3", "-map", "0:v", "-map", "0:v", "-map", "1:a",
         *codecs, "-pix_fmt", "yuv420p", "-s:v:0", "1280x720", "-s:v:1", "640x360",
-        "-f", "dash", str(folder / "시험.mpd")], check=True)
+        "-f", "dash", "시험.mpd"], check=True, cwd=folder)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=folder))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_port}/시험.mpd"

@@ -11,7 +11,7 @@ analysis = Analysis(
     [str(ROOT / "packaging" / "launch.py")],
     pathex=[str(ROOT)],
     datas=[(str(ROOT / "app" / "static"), "app/static"),
-           (str(ROOT / "build" / "tools"), "tools"),
+           (str(ROOT / "build" / "tools.zip"), "."),
            (str(ROOT / "NOTICE.txt"), ".")],
     hiddenimports=["uvicorn.loops.auto", "uvicorn.protocols.http.auto", "uvicorn.protocols.http.h11_impl",
                    "uvicorn.protocols.websockets.auto", "uvicorn.lifespan.on"],

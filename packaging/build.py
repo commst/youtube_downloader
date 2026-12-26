@@ -2,10 +2,10 @@
 
 import hashlib
 import platform
-import shutil
 import subprocess
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import deno
@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from app import VERSION  # noqa: E402
 from app.system import FOLDER, MAC, NAME, WINDOWS  # noqa: E402
 
-TOOLS, DIST = ROOT / "build" / "tools", ROOT / "dist"
+TOOLS, DIST = ROOT / "build" / "tools.zip", ROOT / "dist"
 RELEASE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
 
 
@@ -27,20 +27,19 @@ def fetch(name: str) -> bytes:
 
 
 def collect_tools() -> None:
-    shutil.rmtree(TOOLS, ignore_errors=True)
-    TOOLS.mkdir(parents=True)
+    TOOLS.parent.mkdir(exist_ok=True)
     exe = ".exe" if WINDOWS else ""
     asset = "yt-dlp.exe" if WINDOWS else "yt-dlp_macos"
     body = fetch(asset)
     digest = hashlib.sha256(body).hexdigest()
     if f"{digest}  {asset}" not in fetch("SHA2-256SUMS").decode().splitlines():
         raise SystemExit("yt-dlp 파일의 체크섬이 맞지 않습니다.")
-    (TOOLS / f"yt-dlp{exe}").write_bytes(body)
-    shutil.copyfile(imageio_ffmpeg.get_ffmpeg_exe(), TOOLS / f"ffmpeg{exe}")
-    shutil.copyfile(deno.find_deno_bin(), TOOLS / f"deno{exe}")
-    for file in TOOLS.iterdir():
-        file.chmod(0o755)
-    (TOOLS / "build.txt").write_text(f"{VERSION} {digest}")
+    # PyInstaller는 Mac 실행 파일을 고쳐 서명하는데, 그러면 yt-dlp가 망가진다. 그래서 zip에 담아 넘긴다.
+    with zipfile.ZipFile(TOOLS, "w") as bundle:
+        bundle.writestr(f"yt-dlp{exe}", body)
+        bundle.write(imageio_ffmpeg.get_ffmpeg_exe(), f"ffmpeg{exe}")
+        bundle.write(deno.find_deno_bin(), f"deno{exe}")
+        bundle.writestr("build.txt", f"{VERSION} {digest}")
 
 
 def main() -> None:
