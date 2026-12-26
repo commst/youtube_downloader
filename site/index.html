@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>유튜브 다운로더</title>
+<meta name="description" content="유튜브 주소를 붙여넣어 영상이나 음원으로 저장하는 Windows, Mac용 무료 프로그램">
+<meta property="og:title" content="유튜브 다운로더">
+<meta property="og:description" content="주소만 붙여넣으면 영상이나 음원으로 저장합니다. Windows와 Mac용 무료 프로그램입니다.">
+<meta property="og:image" content="https://commst.github.io/youtube_downloader/screen.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #cfe3ff; color: #0c1a4b; font: 17px/1.65 "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all; }
+h1, h2, h3, p, ol, ul { margin: 0; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid #2450e0; outline-offset: 3px; }
+main, footer { max-width: 1120px; margin: 0 auto; padding-inline: 24px; }
+main { padding-block: 32px 72px; display: grid; gap: 72px; }
+.brand { font-size: 22px; font-weight: 700; }
+.hero { display: grid; gap: 28px; }
+h1 { margin-top: 40px; font-size: clamp(40px, 7vw, 84px); line-height: 1.1; letter-spacing: -0.045em; }
+.lead { max-width: 36em; font-size: 20px; }
+.get { display: flex; flex-wrap: wrap; gap: 10px; }
+.get a { display: flex; align-items: center; min-height: 68px; padding: 8px 32px; border-radius: 40px; background: #fff; font-size: 19px; font-weight: 700; text-decoration: none; }
+.get a.best { background: #ff7fa5; }
+.get a:hover { filter: brightness(0.96); }
+.phone { padding: 20px 28px; border-radius: 28px; background: #ffe05c; font-weight: 600; }
+.shot { display: block; width: 100%; height: auto; border-radius: 28px; border: 10px solid #fff; }
+h2 { font-size: clamp(28px, 4vw, 40px); line-height: 1.25; letter-spacing: -0.03em; margin-bottom: 20px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 16px; }
+.two > div { padding: 32px; border-radius: 32px; background: #fff; }
+h3 { font-size: 22px; margin-bottom: 12px; }
+ol, ul { padding-left: 1.3em; display: grid; gap: 8px; }
+.after { margin-top: 20px; max-width: 46em; }
+footer { padding-block: 0 48px; font-size: 15px; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="brand">유튜브 다운로더</div>
+    <h1>주소만 붙여넣으면<br>내 PC에 저장</h1>
+    <p class="lead">유튜브 주소를 붙여넣고 영상이나 음원을 고르세요. Windows와 Mac에서 쓰는 무료 프로그램입니다.</p>
+    <p class="phone" id="phone" hidden>PC에 설치하는 프로그램입니다. 이 주소를 Windows나 Mac에서 열어 주세요.</p>
+    <div class="get" id="get">
+      <a data-os="win" class="best" href="https://github.com/commst/youtube_downloader/releases/latest/download/YoutubeDownloader-windows-setup.exe">Windows용 받기</a>
+      <a data-os="mac" href="https://github.com/commst/youtube_downloader/releases/latest/download/YoutubeDownloader-mac-apple-silicon.zip">Mac용 받기 (Apple 칩)</a>
+      <a data-os="mac" href="https://github.com/commst/youtube_downloader/releases/latest/download/YoutubeDownloader-mac-intel.zip">Mac용 받기 (Intel)</a>
+    </div>
+    <img class="shot" src="screen.png" width="1280" height="1212" alt="주소를 넣고 화질과 형식을 고르는 화면. 아래에 진행 중인 다운로드 목록이 보인다.">
+  </section>
+
+  <section>
+    <h2>설치하기</h2>
+    <div class="two">
+      <div>
+        <h3>Windows</h3>
+        <ol>
+          <li>받은 파일을 실행합니다.</li>
+          <li>'Windows의 PC 보호' 창이 나오면 <strong>추가 정보</strong>를 누르고 <strong>실행</strong>을 누릅니다.</li>
+          <li>설치가 끝나면 브라우저에 프로그램 화면이 열립니다.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Mac</h3>
+        <ol>
+          <li>받은 zip의 압축을 풀고 앱을 <strong>응용 프로그램</strong> 폴더로 옮깁니다.</li>
+          <li>앱을 엽니다. 경고가 나오면 <strong>완료</strong>를 누릅니다.</li>
+          <li><strong>시스템 설정 › 개인정보 보호 및 보안</strong> 아래쪽에서 <strong>그래도 열기</strong>를 누릅니다.</li>
+          <li>브라우저에 프로그램 화면이 열립니다.</li>
+        </ol>
+      </div>
+    </div>
+    <p class="after">경고는 유료 개발자 인증서로 서명하지 않은 프로그램이라서 나옵니다. <a href="https://github.com/commst/youtube_downloader">소스 코드</a>는 모두 공개되어 있습니다. 처음 실행할 때는 필요한 도구를 준비하느라 1분쯤 걸릴 수 있습니다.</p>
+  </section>
+
+  <section>
+    <h2>할 수 있는 것</h2>
+    <div class="two">
+      <div>
+        <h3>영상과 음원</h3>
+        <ul>
+          <li>영상은 360p부터 4K까지, MP4, WebM, MKV로 저장합니다.</li>
+          <li>음원은 MP3, M4A, OPUS, WAV, FLAC으로 저장합니다.</li>
+          <li>여러 개를 넣어 두면 두 개씩 차례로 받습니다.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>내 PC에서만</h3>
+        <ul>
+          <li>영상은 유튜브에서 내 PC로 바로 옵니다. 중간에 거치는 서버가 없습니다.</li>
+          <li>성인인증이 필요한 영상은 내 유튜브 계정을 연결해서 받습니다. 로그인 정보는 내 PC에만 남습니다.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="after">유튜브 약관은 허락 없는 다운로드를 제한합니다. 본인의 영상이나 허락받은 영상에만 사용해 주세요.</p>
+  </section>
+</main>
+<footer>YouTube 및 Google과 관계없는 개인 제작 프로그램입니다.</footer>
+<script>
+const ua = navigator.userAgent;
+const touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+if (/Android|iPhone|iPad/.test(ua) || touchMac) {
+  document.getElementById('phone').hidden = false;
+} else if (/Macintosh/.test(ua)) {
+  const get = document.getElementById('get');
+  const windows = get.querySelector('[data-os="win"]');
+  windows.classList.remove('best');
+  get.append(windows);
+  get.querySelector('[data-os="mac"]').classList.add('best');
+}
+</script>
+</body>
+</html>

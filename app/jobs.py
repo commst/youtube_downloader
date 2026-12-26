@@ -1,18 +1,17 @@
 """다운로드 대기열."""
 
 import asyncio
-import contextlib
 import json
-import os
+import logging
 import shutil
-import signal
 import uuid
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import ytdlp
+from . import system, ytdlp
 from .cookies import CookieStore
+from .tools import Tools
 
 AT_ONCE = 2
 INFO_TIMEOUT = 90
@@ -24,23 +23,38 @@ class YtdlpError(Exception):
         self.code, self.message = code, message
 
 
-def _stop(process: asyncio.subprocess.Process) -> None:
-    """yt-dlp와, 그것이 띄운 ffmpeg까지 함께 끝낸다."""
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGKILL)
+async def _start(args: list[str]) -> asyncio.subprocess.Process:
+    return await asyncio.create_subprocess_exec(
+        *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        limit=1 << 20, env=system.child_env(), **system.SPAWN)
 
 
-async def fetch_info(url: str, cookies: CookieStore) -> dict:
+async def _stop(process: asyncio.subprocess.Process) -> None:
+    if process.returncode is None:
+        system.kill_tree(process.pid)
+        await process.wait()
+
+
+def unused(folder: Path, name: str) -> Path:
+    """이미 있는 파일을 덮어쓰지 않도록 '제목 (2).mp4'처럼 빈 이름을 찾는다."""
+    path = folder / name
+    number = 2
+    while path.exists():
+        path = folder / f"{Path(name).stem} ({number}){Path(name).suffix}"
+        number += 1
+    return path
+
+
+async def fetch_info(tools: Tools, url: str, cookies: CookieStore) -> dict:
+    base = await tools.command()
     with cookies.copy() as jar:
-        process = await asyncio.create_subprocess_exec(
-            *ytdlp.info_args(url, jar), stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
+        process = await _start(ytdlp.info_args(base, url, jar))
         try:
             out, err = await asyncio.wait_for(process.communicate(), INFO_TIMEOUT)
         except TimeoutError:
             raise YtdlpError("network", "유튜브가 응답하지 않습니다. 잠시 후 다시 시도해 주세요.") from None
         finally:
-            _stop(process)
+            await _stop(process)
     if process.returncode:
         raise YtdlpError(*ytdlp.explain(err.decode(errors="replace")))
     return ytdlp.summarize(json.loads(out))
@@ -71,12 +85,17 @@ class Job:
 
 
 class Queue:
-    def __init__(self, folder: Path, cookies: CookieStore, at_once: int = AT_ONCE):
-        self.folder, self.cookies, self.at_once = folder, cookies, at_once
+    def __init__(self, folder: Path, output: Path, tools: Tools, cookies: CookieStore, at_once: int = AT_ONCE):
+        self.folder, self.output = folder, output  # 받는 중인 파일과 다 받은 파일의 위치
+        self.tools, self.cookies, self.at_once = tools, cookies, at_once
         self.jobs: list[Job] = []  # 앞에 있을수록 먼저 받는다
 
     def get(self, job_id: str) -> Job | None:
         return next((j for j in self.jobs if j.id == job_id), None)
+
+    @property
+    def busy(self) -> bool:
+        return any(j.state in ("active", "waiting") for j in self.jobs)
 
     def add(self, job: Job) -> None:
         self.jobs.append(job)
@@ -122,41 +141,42 @@ class Queue:
             job.task = asyncio.create_task(self._run(job))
 
     async def _run(self, job: Job) -> None:
+        state, code, error = "done", None, None
         try:
             job.file = await self._download(job)
-            job.state = "done"
         except YtdlpError as e:
-            job.state, job.code, job.error = "failed", e.code, e.message
+            state, code, error = "failed", e.code, e.message
         except Exception as e:  # 한 항목의 문제로 대기열이 멈추지 않게 한다
-            job.state, job.code, job.error = "failed", "unknown", f"다운로드하지 못했습니다. {e}"
-        if job.state == "failed":
-            shutil.rmtree(self.folder / job.id, ignore_errors=True)
+            logging.exception("다운로드 실패")
+            state, code, error = "failed", "unknown", f"다운로드하지 못했습니다. {e}"
+        await asyncio.to_thread(shutil.rmtree, self.folder / job.id, True)
+        job.state, job.code, job.error = state, code, error
         self._fill()
 
     async def _download(self, job: Job) -> Path:
         folder = self.folder / job.id
         folder.mkdir(parents=True, exist_ok=True)
         errors: deque[str] = deque(maxlen=40)
+        base = await self.tools.command()
         with self.cookies.copy() as jar:
-            process = await asyncio.create_subprocess_exec(
-                *ytdlp.download_args(job.url, job.spec, str(folder), jar), stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                start_new_session=True, limit=1 << 20)
+            process = await _start(ytdlp.download_args(base, job.url, job.spec, str(folder), jar))
             try:
                 await asyncio.gather(self._read(process.stdout, job.progress.feed),
                                      self._read(process.stderr, errors.append))
                 code = await process.wait()
             finally:
-                _stop(process)
-                await process.wait()
+                await _stop(process)
         if code:
             raise YtdlpError(*ytdlp.explain("\n".join(errors)))
         file = Path(job.progress.file or "")
         if not file.is_file() or not file.resolve().is_relative_to(folder.resolve()):
             raise YtdlpError("unknown", "받은 파일을 찾지 못했습니다. 다시 시도해 주세요.")
-        return file
+        self.output.mkdir(parents=True, exist_ok=True)
+        target = unused(self.output, file.name)
+        await asyncio.to_thread(shutil.move, file, target)
+        return target
 
     @staticmethod
     async def _read(stream: asyncio.StreamReader, feed) -> None:
         async for line in stream:
-            feed(line.decode(errors="replace").rstrip("\n"))
+            feed(line.decode(errors="replace").rstrip("\r\n"))

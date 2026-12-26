@@ -1,17 +1,19 @@
-"""진짜 yt-dlp와 ffmpeg로, 이 컴퓨터에 띄운 시험용 영상을 모든 형식으로 받아 본다."""
+"""진짜 yt-dlp, ffmpeg, deno로, 이 컴퓨터에 띄운 시험용 영상을 모든 형식으로 받아 본다."""
 
+import asyncio
 import functools
 import http.server
-import json
-import shutil
+import re
 import subprocess
 import threading
 
 import pytest
 
-from server import ytdlp
+from app import ytdlp
+from app.tools import Tools
 
-pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg가 필요합니다")
+BASE = asyncio.run(Tools(None).command())
+FFMPEG = BASE[BASE.index("--ffmpeg-location") + 1]
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -21,7 +23,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 def serve_dash(folder, *codecs):
     subprocess.run([
-        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=10:d=3",
+        FFMPEG, "-v", "error", "-f", "lavfi", "-i", "testsrc=s=1280x720:r=10:d=3",
         "-f", "lavfi", "-i", "sine=d=3", "-map", "0:v", "-map", "0:v", "-map", "1:a",
         *codecs, "-pix_fmt", "yuv420p", "-s:v:0", "1280x720", "-s:v:1", "640x360",
         "-f", "dash", str(folder / "시험.mpd")], check=True)
@@ -47,7 +49,7 @@ def webm_manifest(tmp_path_factory):
 
 
 def fetch(manifest, tmp_path, spec):
-    run = subprocess.run(ytdlp.download_args(manifest, spec, str(tmp_path)), capture_output=True, text=True)
+    run = subprocess.run(ytdlp.download_args(BASE, manifest, spec, str(tmp_path)), capture_output=True, encoding="utf-8")
     assert run.returncode == 0, run.stderr
     progress = ytdlp.Progress()
     seen = []
@@ -55,9 +57,8 @@ def fetch(manifest, tmp_path, spec):
         progress.feed(line)
         seen.append(progress.percent)
     assert seen == sorted(seen) and progress.percent == 99
-    probe = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", progress.file],
-                           capture_output=True, text=True, check=True)
-    return progress.file, {s["codec_type"]: s for s in json.loads(probe.stdout)["streams"]}
+    text = subprocess.run([FFMPEG, "-hide_banner", "-i", progress.file], capture_output=True, encoding="utf-8").stderr
+    return progress.file, dict(re.findall(r"Stream #.*?: (Video|Audio): (.*)", text))
 
 
 @pytest.mark.parametrize("container", ["mp4", "mkv"])
@@ -65,13 +66,13 @@ def fetch(manifest, tmp_path, spec):
 def test_video(manifest, tmp_path, container, quality, height):
     file, streams = fetch(manifest, tmp_path, ytdlp.Spec("video", container, quality=quality))
     assert file.endswith("." + container)
-    assert streams["video"]["height"] == height and "audio" in streams
+    assert f"x{height}" in streams["Video"] and "Audio" in streams
 
 
 def test_webm(webm_manifest, tmp_path):
     file, streams = fetch(webm_manifest, tmp_path, ytdlp.Spec("video", "webm", quality=720))
     assert file.endswith(".webm")
-    assert streams["video"]["height"] == 720 and streams["audio"]["codec_name"] == "opus"
+    assert "x720" in streams["Video"] and streams["Audio"].startswith("opus")
 
 
 @pytest.mark.parametrize("name,codec", [("mp3", "mp3"), ("m4a", "aac"), ("opus", "opus"), ("wav", "pcm_s16le"), ("flac", "flac")])
@@ -79,6 +80,6 @@ def test_audio(manifest, tmp_path, name, codec):
     spec = ytdlp.Spec("audio", name, bitrate=192 if name == "mp3" else None)
     file, streams = fetch(manifest, tmp_path, spec)
     assert file.endswith("." + name)
-    assert set(streams) == {"audio"} and streams["audio"]["codec_name"] == codec
+    assert set(streams) == {"Audio"} and streams["Audio"].startswith(codec)
     if name == "mp3":
-        assert abs(int(streams["audio"]["bit_rate"]) - 192_000) < 5_000
+        assert "192 kb/s" in streams["Audio"]

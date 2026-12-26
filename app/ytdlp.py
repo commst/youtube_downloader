@@ -2,11 +2,8 @@
 
 import json
 import re
-import sys
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlsplit
-
-YTDLP = [sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-playlist"]
 
 QUALITIES = [2160, 1440, 1080, 720, 480, 360]
 CONTAINERS = ["mp4", "webm", "mkv"]
@@ -41,8 +38,8 @@ def video_url(text: str) -> str | None:
     return f"https://www.youtube.com/watch?v={found}" if VIDEO_ID.fullmatch(found) else None
 
 
-def info_args(url: str, cookies: str | None = None) -> list[str]:
-    return [*YTDLP, "--dump-single-json", *_cookies(cookies), "--", url]
+def info_args(base: list[str], url: str, cookies: str | None = None) -> list[str]:
+    return [*base, "--dump-single-json", *_cookies(cookies), "--", url]
 
 
 def summarize(info: dict) -> dict:
@@ -97,9 +94,9 @@ class Spec:
         return ["-f", "bv*+ba/b", "-S", sort, "--merge-output-format", self.format, "--remux-video", self.format]
 
 
-def download_args(url: str, spec: Spec, folder: str, cookies: str | None = None) -> list[str]:
+def download_args(base: list[str], url: str, spec: Spec, folder: str, cookies: str | None = None) -> list[str]:
     return [
-        *YTDLP, *spec.args(), *_cookies(cookies),
+        *base, *spec.args(), *_cookies(cookies),
         "--no-simulate", "--progress", "--newline", "--no-mtime", "--windows-filenames",
         "--progress-template",
         "download:PROG|%(info.format_id)s|%(progress.downloaded_bytes)s"
@@ -162,7 +159,7 @@ ERRORS = [
     ("age", r"confirm your age|age.restricted|inappropriate for some users",
      "성인인증이 필요한 영상입니다."),
     ("bot", r"not a bot",
-     "유튜브가 이 서버의 접속을 막았습니다. 유튜브 계정을 연결하면 받을 수도 있습니다."),
+     "유튜브가 자동 접속으로 보고 막았습니다. 잠시 뒤 다시 시도하거나 유튜브 계정을 연결해 보세요."),
     ("login", r"private video|members.only|join this channel|login required|sign in",
      "로그인해야 볼 수 있는 영상입니다."),
     ("limit", r"try again later|HTTP Error 429|rate.limit",
@@ -171,7 +168,7 @@ ERRORS = [
     ("format", r"Requested format is not available", "이 영상에는 고른 형식이 없습니다. 다른 형식을 골라 주세요."),
     ("gone", r"video unavailable|has been removed|not available|been terminated",
      "볼 수 없는 영상입니다. 삭제되었거나 지역 제한이 있을 수 있습니다."),
-    ("disk", r"No space left", "저장 공간이 부족합니다. 완료 항목을 지운 뒤 다시 시도해 주세요."),
+    ("disk", r"No space left", "저장 공간이 부족합니다. PC의 공간을 비운 뒤 다시 시도해 주세요."),
     ("network", r"timed out|unable to connect|connection|resolve|getaddrinfo|tunnel", "유튜브에 연결하지 못했습니다."),
 ]
 

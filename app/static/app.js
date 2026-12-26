@@ -20,8 +20,6 @@ const state = {
   mode: 'video', quality: 1080, container: 'mp4', audio: 'mp3', bitrate: 320,
   connected: false, jobs: [], loading: 0,
 };
-// 이 화면에서 시작한 항목은 완료되면 바로 내려받는다.
-const mine = new Set();
 
 async function api(method, path, body, raw = false) {
   const headers = { 'X-Downloader': '1' };
@@ -30,12 +28,10 @@ async function api(method, path, body, raw = false) {
   try {
     response = await fetch(`api/${path}`, { method, headers, body: raw || body === undefined ? body : JSON.stringify(body) });
   } catch {
-    throw new Error('서버에 연결하지 못했습니다. Codespace가 실행 중인지 확인해 주세요.');
+    throw new Error('프로그램이 꺼져 있습니다. 유튜브 다운로더를 다시 실행해 주세요.');
   }
   const isJson = (response.headers.get('content-type') || '').includes('json');
   const data = isJson ? await response.json() : null;
-  // 로그인이 풀리면 Codespaces가 JSON 대신 로그인 페이지를 보낸다.
-  if (response.ok && !isJson) throw new Error('Codespace와 연결이 끊겼습니다. 페이지를 새로 고쳐 주세요.');
   if (!response.ok) {
     const error = new Error(data?.message || `요청을 처리하지 못했습니다. (${response.status})`);
     error.code = data?.code;
@@ -160,8 +156,7 @@ $('url-form').addEventListener('submit', (event) => { event.preventDefault(); lo
 $('url').addEventListener('input', () => { $('url-error').textContent = ''; });
 $('download').addEventListener('click', () => act(async () => {
   const { url, title } = state.video;
-  const job = await api('POST', 'jobs', { url, title, ...options() });
-  mine.add(job.id);
+  await api('POST', 'jobs', { url, title, ...options() });
 }));
 
 /* 대기열 */
@@ -180,7 +175,6 @@ async function refresh() {
     $('queue-error').textContent = '';
     drawAccount();
     drawQueue();
-    for (const job of jobs) if (job.state === 'done' && mine.delete(job.id)) save(job);
     if (jobs.some((j) => j.state === 'active' || j.state === 'waiting')) wait = 700;
   } catch (error) {
     if (turn !== asking) return;
@@ -198,13 +192,6 @@ async function act(work) {
     $('queue').hidden = false;
     $('queue-error').textContent = message;
   }
-}
-
-function save(job) {
-  const link = make('a', { href: `api/jobs/${job.id}/file`, download: '' });
-  document.body.append(link);
-  link.click();
-  link.remove();
 }
 
 const rows = new Map();
@@ -248,8 +235,8 @@ function drawQueue() {
     r.status.textContent = { active: job.converting ? '변환 중' : `${job.percent}%`, waiting: `대기 ${turn}번째`, failed: '실패', done: '완료' }[job.state];
     const [text, run] = {
       waiting: turn > 1 ? ['먼저 받기', () => act(() => api('POST', `jobs/${job.id}/first`))] : [],
-      failed: ['다시 시도', () => act(async () => { await api('POST', `jobs/${job.id}/retry`); mine.add(job.id); })],
-      done: ['저장', () => save(job)],
+      failed: ['다시 시도', () => act(() => api('POST', `jobs/${job.id}/retry`))],
+      done: ['폴더 열기', () => act(() => api('POST', `jobs/${job.id}/reveal`))],
     }[job.state] || [];
     r.extra.hidden = !text;
     r.extra.textContent = text || '';
@@ -297,46 +284,29 @@ $('login-form').addEventListener('submit', async (event) => {
   if (!$('login-needed').hidden) load();
 });
 
-/* 바로가기 아이콘 */
+/* 프로그램 */
 
-// 크롬과 엣지는 설치할 수 있을 때 이 이벤트를 보낸다. 다른 브라우저에서는 직접 만드는 방법을 안내한다.
-let installPrompt = null;
-
-function installSteps() {
-  const ua = navigator.userAgent;
-  if (/iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) {
-    return ['공유 버튼을 누릅니다.', '\'홈 화면에 추가\'를 고릅니다.', '\'추가\'를 누릅니다.'];
+$('install').addEventListener('click', async () => {
+  const button = $('install');
+  button.disabled = true;
+  try {
+    await api('POST', 'shortcut');
+    button.textContent = '바탕 화면에 만들었습니다';
+  } catch (error) {
+    button.disabled = false;
+    $('url-error').textContent = error.message;
   }
-  if (/Android/.test(ua)) return ['브라우저의 메뉴 버튼을 누릅니다.', '\'홈 화면에 추가\' 또는 \'앱 설치\'를 고릅니다.'];
-  if (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Edg|Firefox/.test(ua)) return ['화면 위 메뉴에서 \'파일\'을 누릅니다.', '\'Dock에 추가\'를 고릅니다.'];
-  if (/Firefox/.test(ua)) return ['크롬이나 엣지에서 이 페이지를 엽니다.', '\'바로가기 아이콘 만들기\'를 다시 누릅니다.'];
-  return ['주소창 오른쪽의 설치 아이콘을 누릅니다.', '보이지 않으면 브라우저 메뉴에서 \'앱 설치\' 또는 \'바로가기 만들기\'를 고릅니다.'];
-}
-
-const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-$('install').hidden = installed;
-
-window.addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  installPrompt = event;
-  $('install').hidden = false;
-});
-window.addEventListener('appinstalled', () => {
-  installPrompt = null;
-  $('install').hidden = true;
-});
-$('install').addEventListener('click', () => {
-  if (installPrompt) {
-    installPrompt.prompt();
-    installPrompt = null; // 한 번만 쓸 수 있다
-    return;
-  }
-  $('install-how').textContent = '이 브라우저에서는 다음 순서로 만들 수 있습니다.';
-  $('install-steps').replaceChildren(...installSteps().map((textContent) => make('li', { textContent })));
-  $('install-help').showModal();
 });
 
-navigator.serviceWorker?.register('sw.js').catch(() => {}); // 없어도 다운로드에는 지장이 없다
+// 화면을 닫으면 프로그램도 곧 끝난다. 받는 중인 항목이 있으면 다 받은 뒤에 끝난다.
+window.addEventListener('pagehide', () => {
+  fetch('api/leaving', { method: 'POST', headers: { 'X-Downloader': '1' }, keepalive: true }).catch(() => {});
+});
+window.addEventListener('pageshow', (event) => { if (event.persisted) refresh(); });
 
 drawAccount();
 refresh();
+api('GET', 'app').then(({ shortcut, output }) => {
+  $('install').hidden = !shortcut;
+  $('output').textContent = `저장 위치: ${output}`;
+}).catch(() => {});

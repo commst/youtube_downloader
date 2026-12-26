@@ -1,0 +1,9 @@
+이 설치판에는 다음 프로그램이 들어 있습니다. 각 프로그램은 별도 프로그램으로 실행되며, 각자의 사용 허가를 따릅니다.
+
+yt-dlp    https://github.com/yt-dlp/yt-dlp    Unlicense (공식 실행 파일에는 GPLv3+ 구성 요소가 포함됨)
+          사용 허가 전문: https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt
+FFmpeg    https://ffmpeg.org                  GPL
+          실행 파일 출처: https://github.com/imageio/imageio-ffmpeg
+          소스 코드: https://ffmpeg.org/download.html
+Deno      https://github.com/denoland/deno    MIT
+Python, FastAPI, Uvicorn 등: 각 프로젝트의 사용 허가를 따릅니다.

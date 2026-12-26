@@ -1,21 +1,24 @@
-"""웹 서버."""
+"""내 PC 안에서만 열리는 웹 서버."""
 
-import os
 import shutil
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ytdlp
+from . import VERSION, system, ytdlp
 from .cookies import CookieStore
 from .jobs import Job, Queue, YtdlpError, fetch_info
+from .tools import Tools
 
 ROOT = Path(__file__).resolve().parent
 MAX_COOKIES = 1_000_000
+IDLE = 30 * 60  # 화면에서 이만큼 소식이 없으면 끝낸다
+GONE = 15  # 화면을 닫은 뒤에는 이만큼만 기다린다. 새로 고침일 수도 있다
 
 
 class InfoIn(BaseModel):
@@ -37,26 +40,51 @@ def _url(text: str) -> str:
     return url
 
 
-def create_app(data: Path) -> FastAPI:
+class Presence:
+    """화면이 아직 열려 있는지 기억한다. 다 닫히면 프로그램을 끝내기 위해서다."""
+
+    def __init__(self):
+        self.seen()
+
+    def seen(self) -> None:
+        self.until = time.monotonic() + IDLE
+
+    def leaving(self) -> None:
+        self.until = time.monotonic() + GONE
+
+    @property
+    def gone(self) -> bool:
+        return time.monotonic() > self.until
+
+
+def create_app(data: Path, output: Path, tools: Tools) -> FastAPI:
     cookies = CookieStore(data / "cookies.txt")
-    queue = Queue(data / "downloads", cookies)
+    queue = Queue(data / "downloads", output, tools, cookies)
+    presence = Presence()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         # 대기열은 메모리에만 있으므로, 지난번에 남은 파일은 비우고 시작한다.
         shutil.rmtree(queue.folder, ignore_errors=True)
+        tools.start()
         yield
         await queue.close()
+        await tools.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.queue = queue
+    app.state.queue, app.state.presence = queue, presence
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
+        # 다른 사이트가 자기 주소를 내 PC로 돌려 이 서버에 들어오는 것을 막는다.
+        if request.url.hostname not in ("127.0.0.1", "localhost"):
+            return JSONResponse({"code": "forbidden", "message": "허용되지 않은 주소입니다."}, 403)
         # 다른 사이트가 이 서버에 몰래 요청하지 못하게, 바꾸는 요청에는 전용 헤더를 요구한다.
         if request.method not in ("GET", "HEAD") and request.headers.get("x-downloader") != "1":
             return JSONResponse({"code": "forbidden", "message": "허용되지 않은 요청입니다."}, 403)
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-cache"  # 새 버전을 설치하면 새 화면이 바로 보이게 한다
+        return response
 
     @app.exception_handler(YtdlpError)
     async def failed(_: Request, e: YtdlpError):
@@ -71,10 +99,11 @@ def create_app(data: Path) -> FastAPI:
     @app.post("/api/info")
     async def info(body: InfoIn):
         url = _url(body.url)
-        return {"url": url, **await fetch_info(url, cookies)}
+        return {"url": url, **await fetch_info(tools, url, cookies)}
 
     @app.get("/api/jobs")
     async def jobs():
+        presence.seen()
         return {"connected": cookies.connected, "jobs": [j.view() for j in queue.jobs]}
 
     @app.post("/api/jobs")
@@ -103,12 +132,27 @@ def create_app(data: Path) -> FastAPI:
     async def remove(job_id: str):
         await queue.remove(find(job_id))
 
-    @app.get("/api/jobs/{job_id}/file")
-    async def file(job_id: str):
+    @app.post("/api/jobs/{job_id}/reveal")
+    async def reveal(job_id: str):
         job = find(job_id)
-        if job.state != "done" or not job.file or not job.file.is_file():
-            raise HTTPException(404)
-        return FileResponse(job.file, filename=job.file.name, media_type="application/octet-stream")
+        if not job.file or not job.file.is_file():
+            raise YtdlpError("moved", "파일이 없습니다. 옮기거나 지우셨을 수 있습니다.")
+        system.reveal(job.file)
+
+    @app.get("/api/app")
+    async def about():
+        return {"app": system.FOLDER, "version": VERSION, "shortcut": system.can_make_shortcut(), "output": str(output)}
+
+    @app.post("/api/shortcut")
+    def shortcut():
+        try:
+            system.make_shortcut()
+        except OSError as e:
+            raise YtdlpError("shortcut", str(e)) from None
+
+    @app.post("/api/leaving")
+    async def leaving():
+        presence.leaving()
 
     @app.put("/api/login")
     async def login(request: Request):
@@ -131,5 +175,3 @@ def create_app(data: Path) -> FastAPI:
     app.mount("/", StaticFiles(directory=ROOT / "static", html=True))
     return app
 
-
-app = create_app(Path(os.environ.get("DOWNLOADER_DATA") or ROOT.parent / "data"))

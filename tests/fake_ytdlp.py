@@ -5,10 +5,12 @@ import pathlib
 import sys
 import time
 
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
 args = sys.argv[1:]
 url = args[-1]
 vid = url[-11:]
-root = pathlib.Path(__file__).parent
 
 if vid.startswith("age"):
     sys.exit("ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users.")
@@ -25,6 +27,7 @@ print('FMT|[{"format_id": "v", "filesize": 300}, {"format_id": "a", "filesize": 
 print("PROG|v|150|300|NA", flush=True)
 (folder / "partial.part").write_text("x")
 while not gate.exists():
+    (folder.parent.parent / "beat").touch()
     time.sleep(0.02)
 if vid.startswith("bad"):
     sys.exit("ERROR: unable to download video data: HTTP Error 403: Forbidden")
