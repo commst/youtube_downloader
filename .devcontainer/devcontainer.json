@@ -1,0 +1,10 @@
+{
+  "name": "유튜브 다운로더",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postAttachCommand": "bash start.sh",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": { "label": "유튜브 다운로더", "onAutoForward": "openBrowser" }
+  }
+}
