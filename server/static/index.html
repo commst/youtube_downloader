@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>유튜브 다운로더</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#cfe3ff">
+<meta name="apple-mobile-web-app-title" content="유튜브 다운로더">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -15,6 +19,7 @@
   <div class="brand">유튜브 다운로더</div>
   <div class="account">
     <span id="login-text"></span>
+    <button id="install" class="pill white" hidden>바로가기 아이콘 만들기</button>
     <button id="login-button" class="pill white"></button>
   </div>
 </header>
@@ -91,6 +96,15 @@
       <button type="button" id="login-cancel">취소</button>
       <button type="submit" class="dark">연결하기</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="install-help" aria-labelledby="install-title">
+  <form method="dialog">
+    <h2 id="install-title">바로가기 아이콘 만들기</h2>
+    <p id="install-how"></p>
+    <ol id="install-steps"></ol>
+    <button class="close dark">확인</button>
   </form>
 </dialog>
 </body>

@@ -116,6 +116,15 @@ def test_other_sites_cannot_make_requests(client):
     assert r.status_code == 403
 
 
+def test_install_files_are_served(client):
+    page = client.get("/").text
+    manifest = client.get("/manifest.webmanifest").json()
+    # Codespaces의 비공개 포트는 쿠키가 없으면 manifest를 주지 않는다.
+    assert 'href="manifest.webmanifest" crossorigin="use-credentials"' in page
+    for path in ("/sw.js", "/asleep.html", "/icon-180.png", *(f"/{i['src']}" for i in manifest["icons"])):
+        assert client.get(path).status_code == 200
+
+
 def test_bad_options_are_rejected(client):
     for options in ({"quality": 999}, {"format": "exe"}, {"mode": "audio", "format": "mp3", "quality": None},
                     {"mode": "audio", "format": "flac", "quality": None, "bitrate": 320}):

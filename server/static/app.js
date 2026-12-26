@@ -297,5 +297,46 @@ $('login-form').addEventListener('submit', async (event) => {
   if (!$('login-needed').hidden) load();
 });
 
+/* 바로가기 아이콘 */
+
+// 크롬과 엣지는 설치할 수 있을 때 이 이벤트를 보낸다. 다른 브라우저에서는 직접 만드는 방법을 안내한다.
+let installPrompt = null;
+
+function installSteps() {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) {
+    return ['공유 버튼을 누릅니다.', '\'홈 화면에 추가\'를 고릅니다.', '\'추가\'를 누릅니다.'];
+  }
+  if (/Android/.test(ua)) return ['브라우저의 메뉴 버튼을 누릅니다.', '\'홈 화면에 추가\' 또는 \'앱 설치\'를 고릅니다.'];
+  if (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Edg|Firefox/.test(ua)) return ['화면 위 메뉴에서 \'파일\'을 누릅니다.', '\'Dock에 추가\'를 고릅니다.'];
+  if (/Firefox/.test(ua)) return ['크롬이나 엣지에서 이 페이지를 엽니다.', '\'바로가기 아이콘 만들기\'를 다시 누릅니다.'];
+  return ['주소창 오른쪽의 설치 아이콘을 누릅니다.', '보이지 않으면 브라우저 메뉴에서 \'앱 설치\' 또는 \'바로가기 만들기\'를 고릅니다.'];
+}
+
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+$('install').hidden = installed;
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  $('install').hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  $('install').hidden = true;
+});
+$('install').addEventListener('click', () => {
+  if (installPrompt) {
+    installPrompt.prompt();
+    installPrompt = null; // 한 번만 쓸 수 있다
+    return;
+  }
+  $('install-how').textContent = '이 브라우저에서는 다음 순서로 만들 수 있습니다.';
+  $('install-steps').replaceChildren(...installSteps().map((textContent) => make('li', { textContent })));
+  $('install-help').showModal();
+});
+
+navigator.serviceWorker?.register('sw.js').catch(() => {}); // 없어도 다운로드에는 지장이 없다
+
 drawAccount();
 refresh();
