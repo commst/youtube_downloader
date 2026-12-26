@@ -60,7 +60,8 @@ def main() -> None:
         with urllib.request.urlopen(URL) as r:
             assert "주소만 붙여넣으세요" in r.read().decode()
 
-        assert call("api/shortcut", {})[0] == 200
+        status, answer = call("api/shortcut", {})
+        assert status == 200, answer
         names = [f.name for f in desktop_folder().iterdir()]
         print("바탕 화면:", names)
         assert any(FOLDER in n or "다운로더" in n for n in map(normal, names))

@@ -3,6 +3,7 @@
 import contextlib
 import ctypes
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -84,14 +85,12 @@ def can_make_shortcut() -> bool:
 def make_shortcut() -> None:
     """바탕 화면에 앱 아이콘을 만든다. 만들 수 없으면 까닭을 담아 OSError를 낸다."""
     if WINDOWS:
-        link = desktop_folder() / f"{NAME}.lnk"
-        script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK);"
-                  "$s.TargetPath = $env:TARGET; $s.WorkingDirectory = $env:FOLDER; $s.Save()")
-        env = {**os.environ, "LINK": str(link), "TARGET": sys.executable, "FOLDER": str(Path(sys.executable).parent)}
-        done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                              env=env, capture_output=True, timeout=30, **HIDDEN)
-        if done.returncode or not link.is_file():
-            raise OSError("바로가기 아이콘을 만들지 못했습니다.")
+        # 설치할 때 시작 메뉴에 만든 바로가기를 복사한다.
+        name = f"{NAME}.lnk"
+        programs = _known_folder("{A77F5D77-2E2B-44C3-A6A2-ABA601054A51}")
+        if not programs or not (programs / name).is_file():
+            raise OSError("시작 메뉴의 바로가기를 찾지 못했습니다. 프로그램을 다시 설치해 주세요.")
+        shutil.copyfile(programs / name, desktop_folder() / name)
         return
     bundle = Path(sys.executable).parents[2]
     if "/AppTranslocation/" in str(bundle) or str(bundle).startswith("/Volumes/"):
