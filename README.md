@@ -4,7 +4,7 @@
 
 ## 실행하기
 
-1. [Codespace 만들기](https://codespaces.new/commst/youtube-downloader)를 엽니다. 처음에는 설치 때문에 몇 분 걸립니다.
+1. [Codespace 만들기](https://codespaces.new/commst/youtube_downloader)를 엽니다. 처음에는 설치 때문에 몇 분 걸립니다.
 2. 설치가 끝나면 프로그램 화면이 새 탭에 열립니다. 열리지 않으면 아래쪽 **포트** 탭에서 8000번 주소를 여세요. 팝업이 차단되었을 수 있습니다.
 3. 다음부터는 [내 Codespaces](https://github.com/codespaces)에서 만들어 둔 것을 다시 여세요.
 
