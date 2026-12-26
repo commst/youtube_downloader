@@ -53,7 +53,11 @@ jobs:
         with:
           merge-multiple: true
           path: files
-      - run: gh release create "$GITHUB_REF_NAME" files/* --title "$GITHUB_REF_NAME" --generate-notes
+      # GitHub 화면에서 릴리스를 먼저 만들었으면 거기에 파일만 붙인다.
+      - run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" files/* --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
