@@ -49,7 +49,7 @@ class Window:
         self.login: webview.Window | None = None
         self.loaded = self.closed = False
 
-    def run(self, **page) -> None:
+    def run(self, then: Callable[[], None] | None = None, **page) -> None:
         """창을 열고, 닫힐 때까지 기다린다. 메인 스레드에서만 부를 수 있다."""
         self.main = webview.create_window(system.NAME, width=1120, height=860, min_size=(420, 560),
                                           background_color="#BFD6FF", text_select=True, **page)
@@ -57,7 +57,7 @@ class Window:
         self.main.events.closed += self._on_closed
         try:
             # 로그인 창의 쿠키가 PC에 남지 않도록 시크릿 모드로 연다.
-            webview.start(localization=TEXTS, private_mode=True)
+            webview.start(then, localization=TEXTS, private_mode=True)
         finally:
             self.closed = True
 
@@ -136,8 +136,7 @@ def check(report: str) -> int:
         finally:
             shell.main.destroy()
 
-    threading.Thread(target=steps, daemon=True).start()
-    shell.run(html="<p>시험</p>")
+    shell.run(steps, html="<p>시험</p>")
     with open(report, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     return 0 if saved.is_set() else 1
