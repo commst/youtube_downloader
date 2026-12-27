@@ -21,4 +21,4 @@ exe = EXE(PYZ(analysis.pure), analysis.scripts, exclude_binaries=True, name=FOLD
 folder = COLLECT(exe, analysis.binaries, analysis.datas, name=FOLDER)
 if sys.platform == "darwin":
     BUNDLE(folder, name=f"{NAME}.app", icon=icon, bundle_identifier="io.github.commst.youtube-downloader",
-           version=VERSION, info_plist={"LSUIElement": True, "CFBundleDisplayName": NAME})
+           version=VERSION, info_plist={"CFBundleDisplayName": NAME})

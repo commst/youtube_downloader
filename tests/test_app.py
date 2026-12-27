@@ -161,6 +161,25 @@ def test_login_with_open_firefox(client, monkeypatch):
     assert client.get("/api/jobs").json()["login"] is None
 
 
+def test_login_in_own_window(tmp_path):
+    class FakeWindow:
+        loaded = True
+
+        def log_in(self, save):
+            save(COOKIES)
+
+        def show(self):
+            self.shown = True
+
+    window = FakeWindow()
+    app = create_app(tmp_path, tmp_path / "output", FakeTools(), window)
+    with TestClient(app, base_url="http://127.0.0.1", headers={"X-Downloader": "1"}) as c:
+        assert c.get("/api/app").json()["window"] is True
+        assert c.post("/api/login/window").status_code == 200
+        assert c.get("/api/jobs").json()["login"] == "file"
+        assert c.post("/api/show").json() is True and window.shown
+
+
 def test_other_sites_cannot_make_requests(client):
     r = client.post("/api/jobs/clear-done", headers={"X-Downloader": ""})
     assert r.status_code == 403

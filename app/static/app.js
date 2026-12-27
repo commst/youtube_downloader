@@ -18,7 +18,7 @@ const formatLabel = (f) => [...CONTAINERS, ...AUDIO_FORMATS].find(([id]) => id =
 const state = {
   video: null,
   mode: 'video', quality: 1080, container: 'mp4', audio: 'mp3', bitrate: 320,
-  login: null, jobs: [], loading: 0,
+  login: null, window: false, jobs: [], loading: 0,
 };
 
 async function api(method, path, body, raw = false) {
@@ -172,10 +172,13 @@ async function refresh() {
   try {
     const { login, jobs } = await api('GET', 'jobs');
     if (turn !== asking) return;
+    const before = state.login;
     Object.assign(state, { login, jobs });
     $('queue-error').textContent = '';
     drawAccount();
     drawQueue();
+    if (login && $('login').open && login !== before) finishLogin();
+    if ($('login').open) wait = 1000;
     if (jobs.some((j) => j.state === 'active' || j.state === 'waiting')) wait = 700;
   } catch (error) {
     if (turn !== asking) return;
@@ -256,9 +259,14 @@ function drawAccount() {
   $('login-button').textContent = state.login ? '연결 해제' : '유튜브 로그인';
 }
 
+const GUIDE = $('login-guide').textContent;
+
 function openLogin() {
   $('login-form').reset();
+  $('login-guide').textContent = GUIDE;
   $('login-error').textContent = '';
+  $('login-window').hidden = !state.window;
+  $('login-others').open = !state.window;
   $('login').showModal();
 }
 
@@ -269,13 +277,15 @@ async function connect(request) {
     await request();
   } catch (error) {
     $('login-error').textContent = error.message;
-    return;
   } finally {
     $('login-firefox').disabled = false;
     $('cookie-file').value = ''; // 같은 파일을 다시 골라도 알 수 있게 비운다
   }
-  $('login').close();
   await refresh();
+}
+
+function finishLogin() {
+  $('login').close();
   if (!$('login-needed').hidden) load();
 }
 
@@ -284,8 +294,11 @@ $('notice-login').addEventListener('click', openLogin);
 $('login-cancel').addEventListener('click', () => $('login').close());
 $('login-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  connect(() => api('POST', 'login/firefox'));
+  if (!state.window) return;
+  $('login-guide').textContent = '새로 열린 창에서 로그인해 주세요. 로그인이 끝나면 저절로 연결됩니다.';
+  connect(() => api('POST', 'login/window'));
 });
+$('login-firefox').addEventListener('click', () => connect(() => api('POST', 'login/firefox')));
 $('cookie-file').addEventListener('change', (event) => {
   const file = event.target.files[0];
   if (file) connect(() => api('PUT', 'login', file, true));
@@ -313,7 +326,8 @@ window.addEventListener('pageshow', (event) => { if (event.persisted) refresh();
 
 drawAccount();
 refresh();
-api('GET', 'app').then(({ shortcut, output }) => {
-  $('install').hidden = !shortcut;
-  $('output').textContent = `저장 위치: ${output}`;
+api('GET', 'app').then((about) => {
+  state.window = about.window;
+  $('install').hidden = !about.shortcut;
+  $('output').textContent = `저장 위치: ${about.output}`;
 }).catch(() => {});

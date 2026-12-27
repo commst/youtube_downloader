@@ -48,16 +48,11 @@ def main() -> None:
     print(*[x for x in lines if "version" in x or "runtimes" in x or "없음" in x], sep="\n")
     assert code == 0, "\n".join(lines)
 
+    check_window(program, env, temp)
+
     app = subprocess.Popen([program], env=env)
     try:
-        for _ in range(60):
-            try:
-                status, about = call("api/app")
-                break
-            except OSError:
-                time.sleep(1)
-        else:
-            raise AssertionError("프로그램이 켜지지 않았습니다.")
+        about = wait_for_app()
         print(about)
         assert about["shortcut"]
         with urllib.request.urlopen(URL) as r:
@@ -84,6 +79,45 @@ def main() -> None:
     finally:
         app.kill()
         log = temp / "data" / "log.txt"
+        if log.exists():
+            print(log.read_text(encoding="utf-8"))
+
+
+def wait_for_app(opened: bool = False) -> dict:
+    for _ in range(60):
+        try:
+            _, about = call("api/app")
+            if about["opened"] or not opened:
+                return about
+        except OSError:
+            pass
+        time.sleep(1)
+    raise AssertionError("프로그램이 켜지지 않았습니다.")
+
+
+def check_window(program: Path, env: dict[str, str], temp: Path) -> None:
+    """전용 창이 열리는지, 다시 실행하면 그 창을 부르는지, 로그인 창에서 쿠키를 읽는지 본다."""
+    env = {k: v for k, v in env.items() if k != "DOWNLOADER_NO_BROWSER"}
+    report = temp / "window.txt"
+    log = temp / "data" / "log.txt"
+    try:
+        code = subprocess.run([program, "--check-window", report], env=env, timeout=180).returncode
+        print(report.read_text(encoding="utf-8"))
+        assert code == 0, "로그인 창에서 쿠키를 읽지 못했습니다."
+
+        app = subprocess.Popen([program], env=env)
+        try:
+            print("전용 창:", wait_for_app(opened=True))
+            subprocess.run([program], env=env, check=True, timeout=60)
+            assert app.poll() is None
+            if not MAC:  # 창의 닫기 단추를 누른 것과 같다
+                subprocess.run(["taskkill", "/PID", str(app.pid)], check=True)
+                app.wait(40)
+                print("창을 닫은 뒤 끝남")
+        finally:
+            app.kill()
+            app.wait()
+    finally:
         if log.exists():
             print(log.read_text(encoding="utf-8"))
 

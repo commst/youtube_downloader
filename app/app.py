@@ -14,6 +14,7 @@ from . import VERSION, system, ytdlp
 from .cookies import CookieStore
 from .jobs import Job, Queue, YtdlpError, fetch_info
 from .tools import Tools
+from .window import Window
 
 ROOT = Path(__file__).resolve().parent
 MAX_COOKIES = 1_000_000
@@ -57,7 +58,7 @@ class Presence:
         return time.monotonic() > self.until
 
 
-def create_app(data: Path, output: Path, tools: Tools) -> FastAPI:
+def create_app(data: Path, output: Path, tools: Tools, window: Window | None = None) -> FastAPI:
     cookies = CookieStore(data / "cookies.txt")
     queue = Queue(data / "downloads", output, tools, cookies)
     presence = Presence()
@@ -141,7 +142,14 @@ def create_app(data: Path, output: Path, tools: Tools) -> FastAPI:
 
     @app.get("/api/app")
     async def about():
-        return {"app": system.FOLDER, "version": VERSION, "shortcut": system.can_make_shortcut(), "output": str(output)}
+        return {"app": system.FOLDER, "version": VERSION, "shortcut": system.can_make_shortcut(), "output": str(output),
+                "window": bool(window), "opened": bool(window and window.loaded)}
+
+    @app.post("/api/show")
+    def show() -> bool:
+        if window:
+            window.show()
+        return bool(window)
 
     @app.post("/api/shortcut")
     def shortcut():
@@ -167,6 +175,12 @@ def create_app(data: Path, output: Path, tools: Tools) -> FastAPI:
             raise YtdlpError("cookies", "텍스트 파일이 아닙니다. cookies.txt인지 확인해 주세요.") from None
         except ValueError as e:
             raise YtdlpError("cookies", str(e)) from None
+
+    @app.post("/api/login/window")
+    def login_with_window():
+        if not window:
+            raise HTTPException(404)
+        window.log_in(cookies.save)
 
     @app.post("/api/login/firefox")
     def login_with_firefox():
