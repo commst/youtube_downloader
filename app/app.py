@@ -104,7 +104,7 @@ def create_app(data: Path, output: Path, tools: Tools) -> FastAPI:
     @app.get("/api/jobs")
     async def jobs():
         presence.seen()
-        return {"connected": cookies.connected, "jobs": [j.view() for j in queue.jobs]}
+        return {"login": cookies.source, "jobs": [j.view() for j in queue.jobs]}
 
     @app.post("/api/jobs")
     async def add(body: JobIn):
@@ -165,6 +165,13 @@ def create_app(data: Path, output: Path, tools: Tools) -> FastAPI:
             cookies.save(body.decode("utf-8"))
         except UnicodeDecodeError:
             raise YtdlpError("cookies", "텍스트 파일이 아닙니다. cookies.txt인지 확인해 주세요.") from None
+        except ValueError as e:
+            raise YtdlpError("cookies", str(e)) from None
+
+    @app.post("/api/login/firefox")
+    def login_with_firefox():
+        try:
+            cookies.use_firefox()
         except ValueError as e:
             raise YtdlpError("cookies", str(e)) from None
 

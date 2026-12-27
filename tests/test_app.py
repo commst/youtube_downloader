@@ -1,3 +1,4 @@
+import sqlite3
 import subprocess
 import sys
 import time
@@ -113,7 +114,7 @@ def test_login_keeps_only_youtube_and_google_cookies(client):
     assert client.put("/api/login", content="hello").status_code == 422
     logged_out = COOKIES.replace("LOGIN_INFO", "PREF")
     assert client.put("/api/login", content=logged_out).status_code == 422
-    assert client.get("/api/jobs").json()["connected"] is False
+    assert client.get("/api/jobs").json()["login"] is None
 
     assert client.put("/api/login", content=COOKIES).status_code == 200
     file = client.data / "cookies.txt"
@@ -121,7 +122,43 @@ def test_login_keeps_only_youtube_and_google_cookies(client):
     if not system.WINDOWS:
         assert file.stat().st_mode & 0o077 == 0
     client.delete("/api/login")
-    assert not file.exists() and client.get("/api/jobs").json()["connected"] is False
+    assert not file.exists() and client.get("/api/jobs").json()["login"] is None
+
+
+def test_login_with_open_firefox(client, monkeypatch):
+    root = client.data / "profiles"
+    monkeypatch.setenv("DOWNLOADER_FIREFOX", str(root))
+
+    def connect():
+        return client.post("/api/login/firefox")
+
+    assert "찾지 못했습니다" in connect().json()["message"]
+    (root / "a.default").mkdir(parents=True)
+    browser = sqlite3.connect(root / "a.default" / "cookies.sqlite", isolation_level=None)
+    browser.execute("PRAGMA journal_mode = WAL")
+    browser.execute("PRAGMA user_version = 16")
+    browser.execute("CREATE TABLE moz_cookies (originAttributes, name, value, host, path, expiry, isSecure)")
+    assert "로그인이 없습니다" in connect().json()["message"]
+
+    # 파이어폭스를 닫지 않아 -wal 파일에만 있는 로그인도 읽는다.
+    add_cookie = "INSERT INTO moz_cookies VALUES (?, ?, ?, ?, '/', 2000000000000, 1)"
+    browser.execute(add_cookie, ("", "LOGIN_INFO", "secret", ".youtube.com"))
+    browser.execute(add_cookie, ("", "session", "private", ".bank.example"))
+    browser.execute(add_cookie, ("^userContextId=2", "LOGIN_INFO", "other", ".youtube.com"))
+    assert connect().status_code == 200
+    assert client.get("/api/jobs").json()["login"] == "firefox"
+    store = client.app.state.queue.cookies
+    with store.copy() as jar:
+        lines = Path(jar).read_text().splitlines()
+    assert lines[1:] == [".youtube.com\tTRUE\t/\tTRUE\t2000000000\tLOGIN_INFO\tsecret"]
+    assert not Path(jar).exists()
+
+    browser.execute("DELETE FROM moz_cookies")  # 로그아웃해도 공개 영상은 받을 수 있다
+    with store.copy() as jar:
+        assert jar is None
+    browser.close()
+    client.delete("/api/login")
+    assert client.get("/api/jobs").json()["login"] is None
 
 
 def test_other_sites_cannot_make_requests(client):

@@ -18,7 +18,7 @@ const formatLabel = (f) => [...CONTAINERS, ...AUDIO_FORMATS].find(([id]) => id =
 const state = {
   video: null,
   mode: 'video', quality: 1080, container: 'mp4', audio: 'mp3', bitrate: 320,
-  connected: false, jobs: [], loading: 0,
+  login: null, jobs: [], loading: 0,
 };
 
 async function api(method, path, body, raw = false) {
@@ -137,9 +137,10 @@ async function load() {
     if (turn !== state.loading) return;
     if (LOGIN_CODES.includes(error.code)) {
       $('notice-title').textContent = error.message;
-      $('notice-text').textContent = state.connected
-        ? '연결된 계정으로도 볼 수 없습니다. 쿠키 파일을 새로 내보내 다시 연결해 보세요.'
-        : '유튜브 계정을 연결한 뒤 다시 시도합니다.';
+      $('notice-text').textContent = {
+        firefox: '파이어폭스의 유튜브 로그인이 풀렸거나, 그 계정으로 볼 수 없는 영상입니다. 파이어폭스에서 확인한 뒤 다시 연결해 보세요.',
+        file: '연결된 계정으로도 볼 수 없습니다. 유튜브 계정을 다시 연결해 보세요.',
+      }[state.login] || '유튜브 계정을 연결한 뒤 다시 시도합니다.';
       $('login-needed').hidden = false;
     } else {
       $('url-error').textContent = error.message;
@@ -169,9 +170,9 @@ async function refresh() {
   const turn = ++asking;
   let wait = 5000;
   try {
-    const { connected, jobs } = await api('GET', 'jobs');
+    const { login, jobs } = await api('GET', 'jobs');
     if (turn !== asking) return;
-    Object.assign(state, { connected, jobs });
+    Object.assign(state, { login, jobs });
     $('queue-error').textContent = '';
     drawAccount();
     drawQueue();
@@ -251,37 +252,43 @@ $('clear-done').addEventListener('click', () => act(() => api('POST', 'jobs/clea
 /* 로그인 */
 
 function drawAccount() {
-  $('login-text').textContent = state.connected ? '유튜브 계정 연결됨' : '로그인하지 않음';
-  $('login-button').textContent = state.connected ? '연결 해제' : '유튜브 로그인';
+  $('login-text').textContent = { firefox: '파이어폭스 로그인 사용 중', file: '유튜브 계정 연결됨' }[state.login] || '로그인하지 않음';
+  $('login-button').textContent = state.login ? '연결 해제' : '유튜브 로그인';
 }
 
 function openLogin() {
   $('login-form').reset();
-  $('cookie-name').textContent = '쿠키 파일 선택';
   $('login-error').textContent = '';
   $('login').showModal();
 }
 
-$('login-button').addEventListener('click', () => (state.connected ? act(() => api('DELETE', 'login')) : openLogin()));
-$('notice-login').addEventListener('click', openLogin);
-$('login-cancel').addEventListener('click', () => $('login').close());
-$('cookie-file').addEventListener('change', (event) => {
-  $('cookie-name').textContent = event.target.files[0]?.name || '쿠키 파일 선택';
+async function connect(request) {
   $('login-error').textContent = '';
-});
-$('login-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const file = $('cookie-file').files[0];
-  if (!file) { $('login-error').textContent = '쿠키 파일을 먼저 골라 주세요.'; return; }
+  $('login-firefox').disabled = true;
   try {
-    await api('PUT', 'login', file, true);
+    await request();
   } catch (error) {
     $('login-error').textContent = error.message;
     return;
+  } finally {
+    $('login-firefox').disabled = false;
+    $('cookie-file').value = ''; // 같은 파일을 다시 골라도 알 수 있게 비운다
   }
   $('login').close();
   await refresh();
   if (!$('login-needed').hidden) load();
+}
+
+$('login-button').addEventListener('click', () => (state.login ? act(() => api('DELETE', 'login')) : openLogin()));
+$('notice-login').addEventListener('click', openLogin);
+$('login-cancel').addEventListener('click', () => $('login').close());
+$('login-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  connect(() => api('POST', 'login/firefox'));
+});
+$('cookie-file').addEventListener('change', (event) => {
+  const file = event.target.files[0];
+  if (file) connect(() => api('PUT', 'login', file, true));
 });
 
 /* 프로그램 */

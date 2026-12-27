@@ -2,6 +2,8 @@
 
 import json
 import os
+import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -9,19 +11,20 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.system import FOLDER, MAC, NAME, desktop_folder  # noqa: E402
+from app.system import FOLDER, MAC, NAME, SPAWN, desktop_folder, kill_tree  # noqa: E402
 
 URL = "http://127.0.0.1:47820/"
 
 
-def call(path: str, body: dict | None = None) -> tuple[int, dict | None]:
+def call(path: str, body: dict | None = None, method: str | None = None) -> tuple[int, dict | None]:
     data = None if body is None else json.dumps(body).encode()
-    request = urllib.request.Request(URL + path, data, {"X-Downloader": "1", "Content-Type": "application/json"})
+    request = urllib.request.Request(URL + path, data, {"X-Downloader": "1", "Content-Type": "application/json"}, method=method)
     try:
         with urllib.request.urlopen(request, timeout=150) as r:
             return r.status, json.load(r)
@@ -37,7 +40,7 @@ def main() -> None:
         subprocess.run([ROOT / "dist" / f"{FOLDER}-windows-setup.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES"], check=True)
         program = Path(os.environ["LOCALAPPDATA"]) / "Programs" / FOLDER / f"{FOLDER}.exe"
     env = {**os.environ, "DOWNLOADER_DATA": str(temp / "data"), "DOWNLOADER_OUTPUT": str(temp / "out"),
-           "DOWNLOADER_NO_BROWSER": "1"}
+           "DOWNLOADER_NO_BROWSER": "1", "DOWNLOADER_FIREFOX": str(temp / "firefox")}
 
     report = temp / "check.txt"
     code = subprocess.run([program, "--check", report], env=env, timeout=240).returncode
@@ -66,6 +69,12 @@ def main() -> None:
         print("바탕 화면:", names)
         assert any(FOLDER in n or "다운로더" in n for n in map(normal, names))
 
+        with firefox_with_login(temp / "firefox" / "test"):
+            status, answer = call("api/login/firefox", {})
+            print("켜져 있는 파이어폭스와 연결:", status, answer)
+            assert status == 200
+        call("api/login", method="DELETE")
+
         # 유튜브가 이 시험용 서버를 막을 수 있으므로 결과는 기록만 한다.
         print("유튜브:", call("api/info", {"url": "https://www.youtube.com/watch?v=jNQXAC9IVRw"}))
 
@@ -77,6 +86,43 @@ def main() -> None:
         log = temp / "data" / "log.txt"
         if log.exists():
             print(log.read_text(encoding="utf-8"))
+
+
+@contextmanager
+def firefox_with_login(profile: Path):
+    """진짜 파이어폭스를 켜 두고, 그 프로필에 가짜 유튜브 로그인을 넣는다."""
+    profile.mkdir(parents=True)
+    places = [shutil.which("firefox"), r"C:\Program Files\Mozilla Firefox\firefox.exe",
+              "/Applications/Firefox.app/Contents/MacOS/firefox"]
+    program = next(p for p in places if p and Path(p).is_file())
+    database = profile / "cookies.sqlite"
+
+    def start() -> subprocess.Popen:
+        browser = subprocess.Popen([program, "--headless", "--no-remote", "--wait-for-browser", "--profile", profile,
+                                    "https://example.com/"], **SPAWN)
+        time.sleep(20)
+        return browser
+
+    def stop(browser: subprocess.Popen) -> None:
+        kill_tree(browser.pid)
+        browser.wait(20)
+        time.sleep(3)
+
+    stop(start())
+    with closing(sqlite3.connect(database)) as db, db:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        expiry = int(time.time() + 86400) * (1000 if version >= 16 else 1)
+        now = time.time_ns() // 1000
+        db.execute("INSERT INTO moz_cookies (originAttributes, name, value, host, path, expiry, lastAccessed,"
+                   " creationTime, isSecure, isHttpOnly) VALUES ('', 'LOGIN_INFO', 'test', '.youtube.com', '/',"
+                   " ?, ?, ?, 1, 1)", (expiry, now, now))
+    print("파이어폭스 쿠키 파일:", version)
+    browser = start()
+    try:
+        assert browser.poll() is None, "파이어폭스가 꺼졌습니다."
+        yield
+    finally:
+        stop(browser)
 
 
 def normal(name: str) -> str:
