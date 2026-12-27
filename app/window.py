@@ -124,10 +124,9 @@ def check(report: str) -> int:
             login = shell.login
             time.sleep(15)
             lines.append(f"로그인 화면: {login.get_current_url()[:60]}")
-            lines.append(" ".join((login.evaluate_js("document.body.innerText") or "").split())[:300])
             login.load_url("https://www.youtube.com/")
             time.sleep(10)
-            login.evaluate_js("document.cookie = 'LOGIN_INFO=test; domain=.youtube.com; path=/; secure'; 1")
+            login.run_js("document.cookie = 'LOGIN_INFO=test; domain=.youtube.com; path=/; secure'")
             saved.wait(20)
             time.sleep(3)
             lines.append(f"로그인 창 닫힘: {shell.login is None}")
