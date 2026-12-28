@@ -6,7 +6,7 @@ sys.path.insert(0, str(ROOT))
 from app import VERSION
 from app.system import FOLDER, NAME
 
-icon = str(ROOT / "app" / "static" / "icon-512.png")
+icon = str(ROOT / "build" / ("icon.ico" if sys.platform == "win32" else "icon.png"))
 analysis = Analysis(
     [str(ROOT / "packaging" / "launch.py")],
     pathex=[str(ROOT)],

@@ -13,6 +13,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=YoutubeDownloader-windows-setup
+SetupIconFile=..\build\icon.ico
+; 새로 설치한 뒤 바탕 화면에 옛 아이콘이 남지 않게 한다.
+ChangesAssociations=yes
 UninstallDisplayIcon={app}\YoutubeDownloader.exe
 Compression=lzma2
 SolidCompression=yes

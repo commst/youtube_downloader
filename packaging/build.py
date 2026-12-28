@@ -10,6 +10,7 @@ from pathlib import Path
 
 import deno
 import imageio_ffmpeg
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -42,10 +43,22 @@ def collect_tools() -> None:
         bundle.writestr("build.txt", f"{VERSION} {digest}")
 
 
+def make_icon() -> None:
+    icon = Image.open(ROOT / "app" / "static" / "icon-512.png")
+    if WINDOWS:
+        sizes = [(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 128, 256)]
+        icon.save(ROOT / "build" / "icon.ico", sizes=sizes)
+    else:  # Mac 아이콘은 둘레를 조금 비워 다른 앱과 크기를 맞춘다
+        canvas = Image.new("RGBA", (1024, 1024))
+        canvas.paste(icon.resize((840, 840), Image.Resampling.LANCZOS), (92, 92))
+        canvas.save(ROOT / "build" / "icon.png")
+
+
 def main() -> None:
     if not (WINDOWS or MAC):
         raise SystemExit("Windows나 Mac에서 실행해 주세요.")
     collect_tools()
+    make_icon()
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                     str(ROOT / "packaging" / "app.spec")], cwd=ROOT, check=True)
     if WINDOWS:
