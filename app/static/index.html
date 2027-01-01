@@ -1,105 +1,125 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>유튜브 다운로더</title>
+<title>Youtube Downloader</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="preload" href="fonts/WantedSansVariable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
+<svg hidden>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4V3h6v3H9zM9 12h6M9 16h4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6 8-6s7 1.5 8 6"/></symbol>
+  <symbol id="i-desktop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M9 21h6M12 17v4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></symbol>
+  <symbol id="i-audio" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.5 4H15a2 2 0 0 0-1.5 3.3A1.7 1.7 0 0 1 12 22z"/><path d="M8 7.5h.01M6.5 12.5h.01M13 6h.01M17 9.5h.01" stroke-width="3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+</svg>
+
+<div class="app">
 <header>
-  <div class="brand">유튜브 다운로더</div>
-  <div class="account">
-    <span id="login-text"></span>
-    <button id="install" class="pill white" hidden>바로가기 아이콘 만들기</button>
-    <button id="login-button" class="pill white"></button>
+  <div class="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12"/><path d="M20 9v14M13.5 17.5L20 24l6.5-6.5M12 30.5h16"/></svg>
+    <span>Youtube Downloader</span>
+  </div>
+  <div class="tools">
+    <button id="theme-button" class="quiet round" aria-label="색상 테마" title="색상 테마" popovertarget="theme-panel"><svg class="icon"><use href="#i-palette"/></svg></button>
+    <button id="install" class="quiet" title="바탕 화면에 바로가기 만들기" hidden><svg class="icon"><use href="#i-desktop"/></svg><span id="install-text">바로가기</span></button>
+    <button id="login-button" class="quiet"><svg class="icon"><use href="#i-user"/></svg><span id="login-text">로그인</span></button>
   </div>
 </header>
 
 <main>
-  <form id="url-form" novalidate>
-    <label for="url">주소만 붙여넣으세요</label>
-    <div class="url-bar">
-      <input id="url" type="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="url-error">
-      <button id="load">불러오기</button>
-    </div>
-    <p id="url-error" class="error" role="alert"></p>
-  </form>
+  <div class="work">
+    <form id="url-form" novalidate>
+      <h1><label for="url">링크 붙여넣기</label></h1>
+      <div class="url-bar">
+        <svg class="icon"><use href="#i-link"/></svg>
+        <input id="url" type="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="url-error">
+        <button type="button" id="clear" class="bare" aria-label="링크 지우기" hidden><svg class="icon"><use href="#i-close"/></svg></button>
+        <button type="button" id="paste" class="main-button"><svg class="icon"><use href="#i-paste"/></svg>붙여넣기</button>
+      </div>
+      <p id="url-error" class="error" role="alert"></p>
+    </form>
 
-  <section id="login-needed" class="panel notice" hidden>
-    <div>
+    <section id="login-needed" class="panel notice" hidden>
       <h2 id="notice-title"></h2>
       <p id="notice-text"></p>
-    </div>
-    <button id="notice-login" class="main-button">유튜브 로그인</button>
-  </section>
+      <button id="notice-login" class="main-button"><svg class="icon"><use href="#i-user"/></svg>로그인</button>
+    </section>
 
-  <section id="video" class="video" aria-label="불러온 영상" hidden>
-    <div class="stage">
+    <section id="empty" class="panel empty">
+      <div>
+        <svg viewBox="0 0 220 150" aria-hidden="true">
+          <rect x="46" y="10" width="150" height="98" rx="20" fill="var(--second)"/><rect x="20" y="28" width="150" height="98" rx="20" fill="var(--picked)"/>
+          <circle cx="95" cy="77" r="27" fill="var(--card)"/><path d="M88 66v22l18-11z" fill="var(--primary)" stroke="var(--primary)" stroke-width="4" stroke-linejoin="round"/>
+          <circle cx="170" cy="118" r="26" fill="var(--primary)"/><path d="M170 106v22M161 120l9 9 9-9" fill="none" stroke="var(--on-primary)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h2 id="empty-title" aria-live="polite"></h2>
+        <p id="empty-text"></p>
+      </div>
+    </section>
+
+    <section id="video" class="panel video" aria-label="불러온 영상" hidden>
       <div class="picture">
         <img id="thumbnail" alt="" referrerpolicy="no-referrer">
-        <svg id="wave" viewBox="0 0 560 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true" hidden>
-          <rect width="560" height="330" fill="#FFE05C"/>
-          <g stroke="#0C1A4B" stroke-width="22" stroke-linecap="round">
-            <path d="M64 145v40M107 110v110M150 75v180M193 125v80"/>
-            <path d="M236 55v220M279 100v130" stroke="#FF5C8D"/>
-            <path d="M322 135v60M365 80v170M408 45v240M451 105v120M494 140v50"/>
-          </g>
-        </svg>
+        <svg id="wave" viewBox="0 0 700 250" aria-hidden="true"></svg>
+        <span id="length"></span>
       </div>
-      <div class="caption">
-        <h1 id="title"></h1>
-        <p id="meta"></p>
+      <div class="options">
+        <div class="caption">
+          <div><h2 id="title"></h2><p id="channel"></p></div>
+          <div id="modes" role="group" aria-label="다운로드 종류"></div>
+        </div>
+        <div id="groups"></div>
+        <p id="note" class="note"></p>
+        <button id="download" class="main-button"><svg class="icon"><use href="#i-down"/></svg><span id="download-text"></span></button>
       </div>
-    </div>
-    <div class="panel options">
-      <div id="modes" class="modes" role="group" aria-label="다운로드 종류"></div>
-      <div id="groups"></div>
-      <p id="note" class="note"></p>
-      <button id="download" class="main-button"></button>
-    </div>
-  </section>
+    </section>
+  </div>
 
-  <section id="queue" aria-labelledby="queue-title" hidden>
+  <section id="queue" class="panel" aria-labelledby="queue-title">
     <div class="queue-head">
-      <div>
-        <h2 id="queue-title">다운로드 목록</h2>
-        <p id="counts" aria-live="polite"></p>
-      </div>
-      <button id="clear-done" class="pill white">완료 항목 지우기</button>
+      <div><h2 id="queue-title">다운로드 목록</h2><p id="counts" aria-live="polite"></p></div>
+      <button id="clear-done" class="soft" hidden>완료 지우기</button>
     </div>
-    <p id="output" class="output"></p>
     <p id="queue-error" class="error" role="alert"></p>
     <ul id="jobs"></ul>
+    <p id="no-jobs">받고 있는 항목이 없습니다.</p>
+    <p class="output"><svg class="icon"><use href="#i-folder"/></svg><span id="output"></span></p>
   </section>
 </main>
+</div>
+
+<div id="theme-panel" popover>
+  <div class="theme-head"><h2 id="theme-title">색상 테마</h2><span>이 PC에 저장됩니다</span></div>
+  <div id="themes" role="radiogroup" aria-labelledby="theme-title"></div>
+</div>
 
 <dialog id="login" aria-labelledby="login-title">
   <form id="login-form" method="dialog">
-    <h2 id="login-title">유튜브 계정 연결</h2>
-    <p id="login-guide">비밀번호는 구글의 로그인 화면에만 입력합니다. 이 프로그램은 로그인 상태만 이 PC에 저장합니다.</p>
+    <div class="login-head"><h2 id="login-title">유튜브 로그인</h2><button type="button" id="login-cancel" class="bare" aria-label="닫기"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <p id="login-guide">성인 인증처럼 로그인이 필요한 영상을 받을 때만 연결하세요. 비밀번호는 구글의 로그인 화면에만 입력하고, 로그인 상태는 이 PC에만 저장됩니다.</p>
     <p id="login-error" class="error" role="alert"></p>
-    <div class="buttons">
-      <button type="button" id="login-cancel">취소</button>
-      <button type="submit" id="login-window" class="dark">로그인 창 열기</button>
-    </div>
-    <p class="small">다운로드를 많이 하면 유튜브가 계정을 제한할 수 있으니 주 계정은 피하는 것이 좋습니다.</p>
+    <button type="submit" id="login-window" class="main-button"><svg class="icon"><use href="#i-user"/></svg>로그인 창 열기</button>
     <details id="login-others">
       <summary>로그인 창에서 막힌다면</summary>
       <div class="ways">
-        <p>파이어폭스에서 유튜브에 로그인해 두면 그 로그인 상태를 그대로 씁니다. <a href="https://www.mozilla.org/ko/firefox/new/" target="_blank" rel="noreferrer">파이어폭스 받기</a></p>
-        <button type="button" id="login-firefox">파이어폭스와 연결</button>
-        <label class="file">
-          <input id="cookie-file" type="file" accept=".txt,text/plain">
-          <strong>쿠키 파일 선택</strong>
-          <span>유튜브에 로그인한 브라우저에서 내보낸 cookies.txt</span>
-        </label>
+        <button type="button" id="login-firefox" class="soft">파이어폭스와 연결</button>
+        <label class="file soft"><input id="cookie-file" type="file" accept=".txt,text/plain">쿠키 파일 선택</label>
       </div>
+      <p class="small">파이어폭스에서 유튜브에 로그인해 두면 그 로그인 상태를 그대로 씁니다. <a href="https://www.mozilla.org/ko/firefox/new/" target="_blank" rel="noreferrer">파이어폭스 받기</a></p>
+      <p class="small">쿠키 파일은 유튜브에 로그인한 브라우저에서 내보낸 cookies.txt입니다.</p>
     </details>
+    <p class="small">다운로드를 많이 하면 유튜브가 계정을 제한할 수 있으니 주 계정은 피하는 것이 좋습니다.</p>
   </form>
 </dialog>
 </body>

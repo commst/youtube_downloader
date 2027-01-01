@@ -7,9 +7,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-NAME = "유튜브 다운로더"
+NAME = "Youtube Downloader"
 FOLDER = "YoutubeDownloader"
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
@@ -76,6 +77,42 @@ def reveal(file: Path) -> None:
         subprocess.Popen(["open", "-R", str(file)])
     else:
         subprocess.Popen(["xdg-open", str(file.parent)])
+
+
+def _windows_clipboard() -> str:
+    user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+    user32.GetClipboardData.argtypes, user32.GetClipboardData.restype = [ctypes.c_uint], ctypes.c_void_p
+    kernel32.GlobalLock.argtypes, kernel32.GlobalLock.restype = [ctypes.c_void_p], ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    for _ in range(10):  # 다른 프로그램이 잠깐 쓰고 있을 수 있다
+        if user32.OpenClipboard(None):
+            break
+        time.sleep(0.05)
+    else:
+        return ""
+    try:
+        handle = user32.GetClipboardData(13)  # CF_UNICODETEXT
+        memory = kernel32.GlobalLock(handle) if handle else None
+        if not memory:
+            return ""
+        try:
+            return ctypes.wstring_at(memory)
+        finally:
+            kernel32.GlobalUnlock(handle)
+    finally:
+        user32.CloseClipboard()
+
+
+def clipboard_text() -> str:
+    """복사해 둔 글자를 돌려준다. 없으면 빈 글자다."""
+    if WINDOWS:
+        return _windows_clipboard()
+    command = ["pbpaste"] if MAC else ["xclip", "-selection", "clipboard", "-o"]
+    try:
+        return subprocess.run(command, capture_output=True, timeout=5).stdout.decode(errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
 
 
 def can_make_shortcut() -> bool:

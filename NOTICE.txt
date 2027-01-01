@@ -6,4 +6,6 @@ FFmpeg    https://ffmpeg.org                  GPL
           실행 파일 출처: https://github.com/imageio/imageio-ffmpeg
           소스 코드: https://ffmpeg.org/download.html
 Deno      https://github.com/denoland/deno    MIT
+Wanted Sans https://github.com/wanteddev/wanted-sans  SIL Open Font License 1.1
+          사용 허가 전문: app/static/fonts/OFL.txt
 Python, FastAPI, Uvicorn, pywebview 등: 각 프로젝트의 사용 허가를 따릅니다.

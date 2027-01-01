@@ -1,7 +1,7 @@
 ﻿; Inno Setup. 관리자 권한 없이 내 계정에만 설치한다.
 [Setup]
 AppId={{6B7E0C51-6C0B-4C0E-9B0B-5B1E4F0B7A21}
-AppName=유튜브 다운로더
+AppName=Youtube Downloader
 AppVersion={#Version}
 AppPublisher=commst
 AppPublisherURL=https://github.com/commst/youtube_downloader
@@ -29,16 +29,19 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
+; 0.3.3까지 쓰던 이름의 바로가기를 지운다. 새 이름으로 다시 만든다.
+Type: files; Name: "{autoprograms}\유튜브 다운로더.lnk"
+Type: files; Name: "{autodesktop}\유튜브 다운로더.lnk"; Tasks: desktopicon
 
 [Files]
 Source: "..\dist\YoutubeDownloader\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\유튜브 다운로더"; Filename: "{app}\YoutubeDownloader.exe"
-Name: "{autodesktop}\유튜브 다운로더"; Filename: "{app}\YoutubeDownloader.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Youtube Downloader"; Filename: "{app}\YoutubeDownloader.exe"
+Name: "{autodesktop}\Youtube Downloader"; Filename: "{app}\YoutubeDownloader.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\YoutubeDownloader.exe"; Description: "{cm:LaunchProgram,유튜브 다운로더}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\YoutubeDownloader.exe"; Description: "{cm:LaunchProgram,Youtube Downloader}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM YoutubeDownloader.exe"; Flags: runhidden; RunOnceId: "Stop"

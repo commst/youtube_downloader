@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app import system, ytdlp
 from app.app import create_app
 from app.jobs import unused
+from app.theme import THEMES
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_ytdlp.py"))]
 COOKIES = "\n".join([
@@ -228,3 +229,27 @@ def test_qualities_for_tall_and_wide_videos():
     def best(w, h):
         return ytdlp.summarize({"formats": [{"vcodec": "x", "width": w, "height": h}]})["qualities"][0]
     assert best(1080, 1920) == 1080 and best(1920, 804) == 1080 and best(3840, 2160) == 2160
+
+
+def test_theme_is_remembered(client):
+    assert 'data-theme="auto"' in client.get("/").text
+    assert client.put("/api/theme", json={"theme": "nam"}).status_code == 200
+    assert 'data-theme="nam"' in client.get("/").text
+    assert client.put("/api/theme", json={"theme": '"><script>'}).json()["code"] == "theme"
+    (client.data / "theme").write_bytes(b"\xff")
+    assert 'data-theme="auto"' in client.get("/").text
+
+
+def test_theme_backgrounds_match_screen():
+    style = (Path(system.__file__).parent / "static" / "style.css").read_text(encoding="utf-8")
+    for name, color in THEMES.items():
+        block = ":root" if name in ("auto", "hanji") else f'[data-theme="{name}"]'
+        assert f"--bg: {color.lower()};" in style.split(block + " {", 1)[1].split("}", 1)[0], name
+
+
+def test_clipboard_gives_only_youtube_links(client, monkeypatch):
+    monkeypatch.setattr(system, "clipboard_text", lambda: " https://youtu.be/dQw4w9WgXcQ?si=x\n")
+    assert client.post("/api/clipboard").json() == {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    monkeypatch.setattr(system, "clipboard_text", lambda: "비밀번호")
+    r = client.post("/api/clipboard")
+    assert r.status_code == 422 and "비밀번호" not in r.text

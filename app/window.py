@@ -49,10 +49,10 @@ class Window:
         self.login: webview.Window | None = None
         self.loaded = self.closed = False
 
-    def run(self, then: Callable[[], None] | None = None, **page) -> None:
+    def run(self, then: Callable[[], None] | None = None, background: str = "#F3F1EC", **page) -> None:
         """창을 열고, 닫힐 때까지 기다린다. 메인 스레드에서만 부를 수 있다."""
         self.main = webview.create_window(system.NAME, width=1120, height=860, min_size=(420, 560),
-                                          background_color="#BFD6FF", text_select=True, **page)
+                                          background_color=background, text_select=True, **page)
         self.main.events.loaded += self._on_loaded
         self.main.events.closed += self._on_closed
         try:

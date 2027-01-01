@@ -6,13 +6,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import VERSION, system, ytdlp
 from .cookies import CookieStore
 from .jobs import Job, Queue, YtdlpError, fetch_info
+from .theme import ThemeStore
 from .tools import Tools
 from .window import Window
 
@@ -24,6 +25,10 @@ GONE = 15  # 화면을 닫은 뒤에는 이만큼만 기다린다. 새로 고침
 
 class InfoIn(BaseModel):
     url: str = Field(max_length=2000)
+
+
+class ThemeIn(BaseModel):
+    theme: str
 
 
 class JobIn(InfoIn):
@@ -62,6 +67,7 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
     cookies = CookieStore(data / "cookies.txt")
     queue = Queue(data / "downloads", output, tools, cookies)
     presence = Presence()
+    theme = ThemeStore(data)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -145,6 +151,21 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
         return {"app": system.FOLDER, "version": VERSION, "shortcut": system.can_make_shortcut(), "output": str(output),
                 "window": bool(window), "opened": bool(window and window.loaded)}
 
+    @app.put("/api/theme")
+    async def set_theme(body: ThemeIn):
+        try:
+            theme.save(body.theme)
+        except ValueError as e:
+            raise YtdlpError("theme", str(e)) from None
+
+    @app.post("/api/clipboard")
+    def clipboard():
+        # 복사해 둔 다른 내용이 화면으로 나가지 않게, 유튜브 영상 주소일 때만 돌려준다.
+        url = ytdlp.video_url(system.clipboard_text())
+        if not url:
+            raise YtdlpError("clipboard", "복사한 유튜브 링크가 없습니다. 유튜브에서 링크를 복사한 뒤 다시 눌러 주세요.")
+        return {"url": url}
+
     @app.post("/api/show")
     def show() -> bool:
         if window:
@@ -192,6 +213,12 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
     @app.delete("/api/login")
     async def logout():
         cookies.clear()
+
+    @app.get("/")
+    async def page():
+        # 고른 테마를 처음부터 넣어, 다른 색이 잠깐 보이지 않게 한다.
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        return HTMLResponse(html.replace('data-theme="auto"', f'data-theme="{theme.name}"', 1))
 
     app.mount("/", StaticFiles(directory=ROOT / "static", html=True))
     return app
