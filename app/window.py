@@ -2,6 +2,7 @@
 
 import ctypes
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -122,19 +123,31 @@ class Window:
                 logging.exception("로그인 정보를 읽지 못했습니다")
 
 
+def _own_dialogs() -> list[int]:
+    """이 프로그램이 띄운 대화 상자를 찾는다. 다른 프로그램의 것은 건드리지 않는다."""
+    user32, found, dialog, owner = ctypes.windll.user32, [], None, ctypes.c_ulong()
+    while dialog := user32.FindWindowExW(None, dialog, "#32770", None):
+        user32.GetWindowThreadProcessId(dialog, ctypes.byref(owner))
+        if owner.value == os.getpid() and user32.IsWindowVisible(dialog):
+            found.append(dialog)
+    return found
+
+
 def _check_folder_dialog(shell: Window) -> str:
     """폴더를 고르는 창이 열리는지 보고, 취소를 누른 것처럼 닫는다."""
-    answers = []
+    answers, opened = [], False
     thread = threading.Thread(target=lambda: answers.append(shell.choose_folder(Path.home())), daemon=True)
     thread.start()
-    for _ in range(20):
-        time.sleep(1)
-        dialog = ctypes.windll.user32.FindWindowW("#32770", None)
-        if dialog:
-            ctypes.windll.user32.PostMessageW(dialog, 0x0010, 0, 0)  # WM_CLOSE
-            thread.join(10)
+    for _ in range(40):
+        thread.join(1)
+        if not thread.is_alive():
             break
-    return "폴더 고르는 창: 정상" if answers == [None] and dialog else "폴더 고르는 창: 실패"
+        for dialog in _own_dialogs():  # 막 열린 창은 닫으라는 말을 놓칠 수 있어 닫힐 때까지 보낸다
+            opened = True
+            ctypes.windll.user32.PostMessageW(dialog, 0x0010, 0, 0)  # WM_CLOSE
+    if opened and answers == [None]:
+        return "폴더 고르는 창: 정상"
+    return f"폴더 고르는 창: 실패 (열림 {opened}, 답 {answers})"
 
 
 def check(report: str) -> int:

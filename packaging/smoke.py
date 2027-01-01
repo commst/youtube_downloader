@@ -107,7 +107,7 @@ def check_window(program: Path, env: dict[str, str], temp: Path) -> None:
     try:
         code = subprocess.run([program, "--check-window", report], env=env, timeout=180).returncode
         print(report.read_text(encoding="utf-8"))
-        assert code == 0, "로그인 창에서 쿠키를 읽지 못했습니다."
+        assert code == 0, "전용 창 확인에서 실패한 것이 있습니다. 위의 내용을 보세요."
 
         app = subprocess.Popen([program], env=env)
         try:
