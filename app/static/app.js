@@ -115,7 +115,8 @@ function drawVideo() {
   const { video } = state;
   $('empty').hidden = Boolean(video) || !$('login-needed').hidden;
   $('empty-title').textContent = state.busy ? '영상을 불러오는 중입니다' : '받고 싶은 영상이 있나요?';
-  $('empty-text').textContent = state.busy ? '잠시만 기다려 주세요.' : '링크를 붙여넣으면 바로 불러옵니다.';
+  $('loading').hidden = !state.busy;
+  if (!state.busy) $('empty-text').textContent = '링크를 붙여넣으면 바로 불러옵니다.';
   $('video').hidden = !video;
   if (!video) return;
   const focused = document.activeElement?.dataset?.key;
@@ -171,13 +172,31 @@ function reset() {
   drawVideo();
 }
 
+function drawLoading({ percent, text }, seconds) {
+  $('empty-text').textContent = seconds < 3 ? text : `${text} (${seconds}초)`;
+  $('loading').setAttribute('aria-valuenow', percent);
+  $('loading').firstElementChild.style.width = `${percent}%`;
+}
+
+async function watchLoading(key, turn) {
+  const start = Date.now();
+  let progress = { percent: 5, text: '유튜브에 연결하고 있습니다' };
+  while (turn === state.loading && state.busy) {
+    drawLoading(progress, Math.floor((Date.now() - start) / 1000));
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+    progress = (await api('GET', `info/${key}`).catch(() => null)) || progress;
+  }
+}
+
 async function load() {
   reset();
   const turn = state.loading;
+  const key = crypto.randomUUID();
   state.busy = true;
+  watchLoading(key, turn);
   drawVideo();
   try {
-    const video = await api('POST', 'info', { url: $('url').value });
+    const video = await api('POST', 'info', { url: $('url').value, key });
     if (turn !== state.loading) return;
     state.video = video;
     if (video.qualities.length && !video.qualities.includes(state.quality)) [state.quality] = video.qualities;

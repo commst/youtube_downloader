@@ -28,6 +28,10 @@ class InfoIn(BaseModel):
     url: str = Field(max_length=2000)
 
 
+class VideoIn(InfoIn):
+    key: str = Field("", max_length=64)  # 진행 상태를 물을 때 쓰는 이름
+
+
 class ThemeIn(BaseModel):
     theme: str
 
@@ -70,6 +74,7 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
     queue = Queue(data / "downloads", folder.get(), tools, cookies)
     presence = Presence()
     theme = ThemeStore(data)
+    loading: dict[str, ytdlp.InfoProgress] = {}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -106,9 +111,18 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
         return job
 
     @app.post("/api/info")
-    async def info(body: InfoIn):
+    async def info(body: VideoIn):
         url = _url(body.url)
-        return {"url": url, **await fetch_info(tools, url, cookies)}
+        loading[body.key] = progress = ytdlp.InfoProgress()
+        try:
+            return {"url": url, **await fetch_info(tools, url, cookies, progress)}
+        finally:
+            loading.pop(body.key, None)
+
+    @app.get("/api/info/{key}")
+    async def info_progress(key: str):
+        progress = loading.get(key)
+        return progress and {"percent": progress.percent, "text": progress.text}
 
     @app.get("/api/jobs")
     async def jobs():

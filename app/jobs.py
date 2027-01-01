@@ -26,7 +26,7 @@ class YtdlpError(Exception):
 async def _start(args: list[str]) -> asyncio.subprocess.Process:
     return await asyncio.create_subprocess_exec(
         *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        limit=1 << 20, env=system.child_env(), **system.SPAWN)
+        limit=1 << 26, env=system.child_env(), **system.SPAWN)
 
 
 async def _stop(process: asyncio.subprocess.Process) -> None:
@@ -45,19 +45,35 @@ def unused(folder: Path, name: str) -> Path:
     return path
 
 
-async def fetch_info(tools: Tools, url: str, cookies: CookieStore) -> dict:
+async def _read(stream: asyncio.StreamReader, feed) -> None:
+    async for line in stream:
+        feed(line.decode(errors="replace").rstrip("\r\n"))
+
+
+async def fetch_info(tools: Tools, url: str, cookies: CookieStore, progress: ytdlp.InfoProgress) -> dict:
+    found, errors = [], []
+
+    def feed(line: str) -> None:
+        if line.startswith("{"):
+            found.append(line)
+        else:
+            progress.feed(line)
+
     base = await tools.command()
+    progress.connect()
     with cookies.copy() as jar:
         process = await _start(ytdlp.info_args(base, url, jar))
         try:
-            out, err = await asyncio.wait_for(process.communicate(), INFO_TIMEOUT)
+            async with asyncio.timeout(INFO_TIMEOUT):
+                await asyncio.gather(_read(process.stdout, feed), _read(process.stderr, errors.append))
+                code = await process.wait()
         except TimeoutError:
             raise YtdlpError("network", "유튜브가 응답하지 않습니다. 잠시 후 다시 시도해 주세요.") from None
         finally:
             await _stop(process)
-    if process.returncode:
-        raise YtdlpError(*ytdlp.explain(err.decode(errors="replace")))
-    return ytdlp.summarize(json.loads(out))
+    if code or not found:
+        raise YtdlpError(*ytdlp.explain("\n".join(errors)))
+    return ytdlp.summarize(json.loads(found[-1]))
 
 
 @dataclass
@@ -162,8 +178,8 @@ class Queue:
         with self.cookies.copy() as jar:
             process = await _start(ytdlp.download_args(base, job.url, job.spec, str(folder), jar))
             try:
-                await asyncio.gather(self._read(process.stdout, job.progress.feed),
-                                     self._read(process.stderr, errors.append))
+                await asyncio.gather(_read(process.stdout, job.progress.feed),
+                                     _read(process.stderr, errors.append))
                 code = await process.wait()
             finally:
                 await _stop(process)
@@ -182,8 +198,3 @@ class Queue:
         except OSError:
             raise YtdlpError("folder", "저장 폴더를 찾을 수 없습니다. 저장 위치를 확인한 뒤 다시 시도해 주세요.") from None
         return self.output
-
-    @staticmethod
-    async def _read(stream: asyncio.StreamReader, feed) -> None:
-        async for line in stream:
-            feed(line.decode(errors="replace").rstrip("\r\n"))

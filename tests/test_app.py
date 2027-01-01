@@ -2,6 +2,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -289,3 +290,24 @@ def test_missing_folder_fails_before_download(client):
     add(client)
     until(lambda: list(states(client).values()) == ["failed"])
     assert client.get("/api/jobs").json()["jobs"][0]["code"] == "folder"
+
+
+def test_info_progress(client):
+    assert client.get("/api/info/a").json() is None
+    with ThreadPoolExecutor() as pool:
+        answer = pool.submit(client.post, "/api/info", json={"url": "youtu.be/slowslowslo", "key": "a"})
+        until(lambda: (client.get("/api/info/a").json() or {}).get("percent") == 60)
+        assert answer.result().json()["title"] == "시험 <b>영상</b>"
+    assert client.get("/api/info/a").json() is None
+
+
+def test_info_progress_never_goes_back():
+    progress = ytdlp.InfoProgress()
+    seen = []
+    for line in ["[youtube] x: Downloading webpage", "[youtube] x: Downloading tv client config",
+                 "[youtube] x: Downloading player abc-tv", "[youtube] x: Downloading tv player API JSON",
+                 "[youtube] x: Downloading webpage", "[youtube] [jsc:deno] Solving JS challenges using deno",
+                 "[youtube] x: Downloading m3u8 information"]:
+        progress.feed(line)
+        seen.append(progress.percent)
+    assert seen == [25, 40, 40, 60, 60, 75, 90]

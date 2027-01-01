@@ -39,7 +39,32 @@ def video_url(text: str) -> str | None:
 
 
 def info_args(base: list[str], url: str, cookies: str | None = None) -> list[str]:
-    return [*base, "--dump-single-json", *_cookies(cookies), "--", url]
+    return [*base, "--dump-single-json", "--no-quiet", *_cookies(cookies), "--", url]
+
+
+# 영상을 불러올 때 yt-dlp가 차례로 적는 말과, 그때까지 온 정도(%)
+INFO_STEPS = [
+    (" Downloading webpage", 25, "영상 페이지를 열고 있습니다"),
+    (" client config", 40, "영상 정보를 요청하고 있습니다"),
+    (" player API JSON", 60, "영상 정보를 받고 있습니다"),
+    ("Solving JS challenges", 75, "받을 수 있는 화질을 확인하고 있습니다"),
+    (" m3u8 information", 90, "화질 목록을 정리하고 있습니다"),
+]
+
+
+class InfoProgress:
+    """영상을 어디까지 불러왔는지. 뒤로 가지는 않는다."""
+
+    def __init__(self):
+        self.percent, self.text = 5, "다운로드 도구를 준비하고 있습니다"
+
+    def connect(self) -> None:
+        self.percent, self.text = 15, "유튜브에 연결하고 있습니다"
+
+    def feed(self, line: str) -> None:
+        for words, percent, text in INFO_STEPS:
+            if words in line and percent > self.percent:
+                self.percent, self.text = percent, text
 
 
 def summarize(info: dict) -> dict:

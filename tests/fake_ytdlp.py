@@ -17,6 +17,9 @@ if vid.startswith("age"):
 if vid.startswith("bot"):
     sys.exit("ERROR: [youtube] x: Sign in to confirm you’re not a bot. Use --cookies")
 if "--dump-single-json" in args:
+    print("[youtube] x: Downloading webpage", flush=True)
+    print("[youtube] x: Downloading tv player API JSON", flush=True)
+    time.sleep(1.5 if vid.startswith("slow") else 0)
     print(json.dumps({"title": "시험 <b>영상</b>", "channel": "시험 채널", "duration": 754, "thumbnail": "",
                       "formats": [{"vcodec": "avc1", "width": 1920, "height": 1080}]}))
     sys.exit()
