@@ -55,7 +55,7 @@ def main() -> None:
         print(about)
         assert about["shortcut"]
         with urllib.request.urlopen(URL) as r:
-            assert "링크 붙여넣기" in r.read().decode()
+            assert "<title>Youtube Downloader" in r.read().decode()
 
         status, answer = call("api/shortcut", {})
         assert status == 200, answer

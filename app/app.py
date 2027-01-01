@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from . import VERSION, system, ytdlp
 from .cookies import CookieStore
+from .folder import FolderStore
 from .jobs import Job, Queue, YtdlpError, fetch_info
 from .theme import ThemeStore
 from .tools import Tools
@@ -65,7 +66,8 @@ class Presence:
 
 def create_app(data: Path, output: Path, tools: Tools, window: Window | None = None) -> FastAPI:
     cookies = CookieStore(data / "cookies.txt")
-    queue = Queue(data / "downloads", output, tools, cookies)
+    folder = FolderStore(data, output)
+    queue = Queue(data / "downloads", folder.get(), tools, cookies)
     presence = Presence()
     theme = ThemeStore(data)
 
@@ -148,7 +150,7 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
 
     @app.get("/api/app")
     async def about():
-        return {"app": system.FOLDER, "version": VERSION, "shortcut": system.can_make_shortcut(), "output": str(output),
+        return {"app": system.FOLDER, "version": VERSION, "shortcut": system.can_make_shortcut(), "output": str(queue.output),
                 "window": bool(window), "opened": bool(window and window.loaded)}
 
     @app.put("/api/theme")
@@ -157,6 +159,19 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
             theme.save(body.theme)
         except ValueError as e:
             raise YtdlpError("theme", str(e)) from None
+
+    @app.post("/api/folder")
+    def choose_folder():
+        if not window:
+            raise HTTPException(404)
+        chosen = window.choose_folder(queue.output)
+        if chosen:
+            try:
+                folder.save(chosen)
+            except OSError:
+                raise YtdlpError("folder", "이 폴더에는 저장할 수 없습니다. 다른 폴더를 골라 주세요.") from None
+            queue.output = chosen
+        return {"output": str(queue.output)}
 
     @app.post("/api/clipboard")
     def clipboard():

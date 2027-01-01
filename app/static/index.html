@@ -28,7 +28,7 @@
 <header>
   <div class="brand">
     <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12"/><path d="M20 9v14M13.5 17.5L20 24l6.5-6.5M12 30.5h16"/></svg>
-    <span>Youtube Downloader</span>
+    <h1>Youtube Downloader</h1>
   </div>
   <div class="tools">
     <button id="theme-button" class="quiet round" aria-label="색상 테마" title="색상 테마" popovertarget="theme-panel"><svg class="icon"><use href="#i-palette"/></svg></button>
@@ -40,10 +40,9 @@
 <main>
   <div class="work">
     <form id="url-form" novalidate>
-      <h1><label for="url">링크 붙여넣기</label></h1>
       <div class="url-bar">
         <svg class="icon"><use href="#i-link"/></svg>
-        <input id="url" type="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="url-error">
+        <input id="url" type="url" aria-label="유튜브 링크" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="url-error">
         <button type="button" id="clear" class="bare" aria-label="링크 지우기" hidden><svg class="icon"><use href="#i-close"/></svg></button>
         <button type="button" id="paste" class="main-button"><svg class="icon"><use href="#i-paste"/></svg>붙여넣기</button>
       </div>
@@ -94,7 +93,7 @@
     <p id="queue-error" class="error" role="alert"></p>
     <ul id="jobs"></ul>
     <p id="no-jobs">받고 있는 항목이 없습니다.</p>
-    <p class="output"><svg class="icon"><use href="#i-folder"/></svg><span id="output"></span></p>
+    <p class="output"><svg class="icon"><use href="#i-folder"/></svg><span id="output"></span><button id="change-folder" class="soft" hidden>변경</button></p>
   </section>
 </main>
 </div>

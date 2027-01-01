@@ -253,3 +253,39 @@ def test_clipboard_gives_only_youtube_links(client, monkeypatch):
     monkeypatch.setattr(system, "clipboard_text", lambda: "비밀번호")
     r = client.post("/api/clipboard")
     assert r.status_code == 422 and "비밀번호" not in r.text
+
+
+def test_choose_folder(tmp_path):
+    class FakeWindow:
+        loaded = True
+        answer = None
+
+        def choose_folder(self, now):
+            return self.answer
+
+    def start():
+        app = create_app(tmp_path, tmp_path / "output", FakeTools(), window)
+        return TestClient(app, base_url="http://127.0.0.1", headers={"X-Downloader": "1"})
+
+    window, chosen = FakeWindow(), tmp_path / "내 영상"
+    chosen.mkdir()
+    (tmp_path / "gate").touch()
+    with start() as c:
+        assert c.post("/api/folder").json() == {"output": str(tmp_path / "output")}  # 취소
+        window.answer = tmp_path / "없는 폴더"
+        assert c.post("/api/folder").json()["code"] == "folder"
+        window.answer = chosen
+        assert c.post("/api/folder").json() == {"output": str(chosen)}
+        add(c)
+        until(lambda: list(states(c).values()) == ["done"])
+        assert [f.name for f in chosen.iterdir()] == ["시험 영상.mp4"]
+    with start() as c:  # 다시 켜도 그대로다
+        assert c.get("/api/app").json()["output"] == str(chosen)
+
+
+def test_missing_folder_fails_before_download(client):
+    (client.data / "file").touch()
+    client.app.state.queue.output = client.data / "file" / "x"
+    add(client)
+    until(lambda: list(states(client).values()) == ["failed"])
+    assert client.get("/api/jobs").json()["jobs"][0]["code"] == "folder"

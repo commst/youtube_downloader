@@ -379,6 +379,16 @@ $('install').addEventListener('click', async () => {
   }
 });
 
+function drawOutput(path) {
+  $('output').textContent = `저장 위치: ${path}`;
+}
+
+$('change-folder').addEventListener('click', async () => {
+  $('change-folder').disabled = true;
+  await act(async () => drawOutput((await api('POST', 'folder')).output));
+  $('change-folder').disabled = false;
+});
+
 // 화면을 닫으면 프로그램도 곧 끝난다. 받는 중인 항목이 있으면 다 받은 뒤에 끝난다.
 window.addEventListener('pagehide', () => {
   fetch('api/leaving', { method: 'POST', headers: { 'X-Downloader': '1' }, keepalive: true }).catch(() => {});
@@ -400,5 +410,6 @@ refresh();
 api('GET', 'app').then((about) => {
   state.window = about.window;
   $('install').hidden = !about.shortcut;
-  $('output').textContent = `저장 위치: ${about.output}`;
+  $('change-folder').hidden = !about.window; // 브라우저로 열었을 때는 폴더를 고르는 창이 없다
+  drawOutput(about.output);
 }).catch(() => {});

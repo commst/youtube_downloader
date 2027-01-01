@@ -154,6 +154,7 @@ class Queue:
         self._fill()
 
     async def _download(self, job: Job) -> Path:
+        self._ready_output()  # 저장할 수 없으면 받기 전에 알린다
         folder = self.folder / job.id
         folder.mkdir(parents=True, exist_ok=True)
         errors: deque[str] = deque(maxlen=40)
@@ -171,10 +172,16 @@ class Queue:
         file = Path(job.progress.file or "")
         if not file.is_file() or not file.resolve().is_relative_to(folder.resolve()):
             raise YtdlpError("unknown", "받은 파일을 찾지 못했습니다. 다시 시도해 주세요.")
-        self.output.mkdir(parents=True, exist_ok=True)
-        target = unused(self.output, file.name)
+        target = unused(self._ready_output(), file.name)
         await asyncio.to_thread(shutil.move, file, target)
         return target
+
+    def _ready_output(self) -> Path:
+        try:
+            self.output.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            raise YtdlpError("folder", "저장 폴더를 찾을 수 없습니다. 저장 위치를 확인한 뒤 다시 시도해 주세요.") from None
+        return self.output
 
     @staticmethod
     async def _read(stream: asyncio.StreamReader, feed) -> None:
