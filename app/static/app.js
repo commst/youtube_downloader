@@ -128,6 +128,9 @@ function drawVideo() {
   if ($('thumbnail').getAttribute('src') !== video.thumbnail) $('thumbnail').src = video.thumbnail;
   $('thumbnail').hidden = !isVideo || !video.thumbnail;
   $('wave').toggleAttribute('hidden', isVideo);
+  $('play').hidden = !video.playable || Boolean(player());
+  $('watch').hidden = video.playable;
+  $('watch').href = video.url;
 
   $('modes').replaceChildren(...[['video', '영상'], ['audio', '음원']].map(([id, text]) => {
     const button = make('button', { type: 'button', onclick: () => { state.mode = id; drawVideo(); } }, icon(id), text);
@@ -154,6 +157,20 @@ function drawVideo() {
   if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus();
 }
 
+const player = () => document.querySelector('.picture iframe');
+
+function play() {
+  const id = new URL(state.video.url).searchParams.get('v');
+  $('play').before(make('iframe', {
+    src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&hl=ko`,
+    title: state.video.title,
+    allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture',
+    referrerPolicy: 'strict-origin-when-cross-origin', // 이 값이 없으면 유튜브가 오류 153으로 재생을 막는다
+  }));
+  drawVideo();
+  player().focus();
+}
+
 function clock(seconds) {
   const s = Math.round(seconds);
   const two = (n) => String(n).padStart(2, '0');
@@ -166,6 +183,7 @@ function reset() {
   state.loading += 1; // 불러오던 영상의 답은 버린다
   state.video = null;
   state.busy = false;
+  player()?.remove();
   $('login-needed').hidden = true;
   $('url-error').textContent = '';
   $('clear').hidden = !$('url').value;
@@ -223,6 +241,7 @@ $('url').addEventListener('input', (event) => {
   if (['insertFromPaste', 'insertFromDrop'].includes(event.inputType)) load();
   else reset();
 });
+$('play').addEventListener('click', play);
 $('clear').addEventListener('click', () => { $('url').value = ''; reset(); $('url').focus(); });
 $('paste').addEventListener('click', async () => {
   try {

@@ -232,6 +232,12 @@ def test_qualities_for_tall_and_wide_videos():
     assert best(1080, 1920) == 1080 and best(1920, 804) == 1080 and best(3840, 2160) == 2160
 
 
+def test_playable():
+    playable = lambda **info: ytdlp.summarize(info)["playable"]  # noqa: E731
+    assert playable() and playable(playable_in_embed=True, age_limit=0)
+    assert not playable(playable_in_embed=False) and not playable(age_limit=18)
+
+
 def test_theme_is_remembered(client):
     assert 'data-theme="auto"' in client.get("/").text
     assert client.put("/api/theme", json={"theme": "nam"}).status_code == 200

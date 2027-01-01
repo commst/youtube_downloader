@@ -82,6 +82,8 @@ def summarize(info: dict) -> dict:
         "channel": info.get("channel") or info.get("uploader") or "",
         "duration": info.get("duration"),
         "live": info.get("live_status") in ("is_live", "is_upcoming"),
+        # 올린 사람이 막았거나 나이 제한이 있으면 유튜브 밖에서는 재생되지 않는다.
+        "playable": info.get("playable_in_embed") is not False and not info.get("age_limit"),
         "thumbnail": thumbnail if thumbnail.startswith("https://") else "",
         "qualities": [q for q in QUALITIES if q <= best * 1.02],
     }

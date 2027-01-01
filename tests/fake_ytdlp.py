@@ -21,6 +21,7 @@ if "--dump-single-json" in args:
     print("[youtube] x: Downloading tv player API JSON", flush=True)
     time.sleep(1.5 if vid.startswith("slow") else 0)
     print(json.dumps({"title": "시험 <b>영상</b>", "channel": "시험 채널", "duration": 754, "thumbnail": "",
+                      "playable_in_embed": not vid.startswith("noembed"),
                       "formats": [{"vcodec": "avc1", "width": 1920, "height": 1080}]}))
     sys.exit()
 
