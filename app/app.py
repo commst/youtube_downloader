@@ -6,13 +6,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import VERSION, system, ytdlp
 from .cookies import CookieStore
+from .folder import FolderStore
 from .jobs import Job, Queue, YtdlpError, fetch_info
+from .theme import ThemeStore
 from .tools import Tools
 from .window import Window
 
@@ -24,6 +26,14 @@ GONE = 15  # 화면을 닫은 뒤에는 이만큼만 기다린다. 새로 고침
 
 class InfoIn(BaseModel):
     url: str = Field(max_length=2000)
+
+
+class VideoIn(InfoIn):
+    key: str = Field("", max_length=64)  # 진행 상태를 물을 때 쓰는 이름
+
+
+class ThemeIn(BaseModel):
+    theme: str
 
 
 class JobIn(InfoIn):
@@ -60,8 +70,11 @@ class Presence:
 
 def create_app(data: Path, output: Path, tools: Tools, window: Window | None = None) -> FastAPI:
     cookies = CookieStore(data / "cookies.txt")
-    queue = Queue(data / "downloads", output, tools, cookies)
+    folder = FolderStore(data, output)
+    queue = Queue(data / "downloads", folder.get(), tools, cookies)
     presence = Presence()
+    theme = ThemeStore(data)
+    loading: dict[str, ytdlp.InfoProgress] = {}
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -98,9 +111,18 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
         return job
 
     @app.post("/api/info")
-    async def info(body: InfoIn):
+    async def info(body: VideoIn):
         url = _url(body.url)
-        return {"url": url, **await fetch_info(tools, url, cookies)}
+        loading[body.key] = progress = ytdlp.InfoProgress()
+        try:
+            return {"url": url, **await fetch_info(tools, url, cookies, progress)}
+        finally:
+            loading.pop(body.key, None)
+
+    @app.get("/api/info/{key}")
+    async def info_progress(key: str):
+        progress = loading.get(key)
+        return progress and {"percent": progress.percent, "text": progress.text}
 
     @app.get("/api/jobs")
     async def jobs():
@@ -142,8 +164,36 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
 
     @app.get("/api/app")
     async def about():
-        return {"app": system.FOLDER, "version": VERSION, "shortcut": system.can_make_shortcut(), "output": str(output),
+        return {"app": system.FOLDER, "version": VERSION, "shortcut": system.can_make_shortcut(), "output": str(queue.output),
                 "window": bool(window), "opened": bool(window and window.loaded)}
+
+    @app.put("/api/theme")
+    async def set_theme(body: ThemeIn):
+        try:
+            theme.save(body.theme)
+        except ValueError as e:
+            raise YtdlpError("theme", str(e)) from None
+
+    @app.post("/api/folder")
+    def choose_folder():
+        if not window:
+            raise HTTPException(404)
+        chosen = window.choose_folder(queue.output)
+        if chosen:
+            try:
+                folder.save(chosen)
+            except OSError:
+                raise YtdlpError("folder", "이 폴더에는 저장할 수 없습니다. 다른 폴더를 골라 주세요.") from None
+            queue.output = chosen
+        return {"output": str(queue.output)}
+
+    @app.post("/api/clipboard")
+    def clipboard():
+        # 복사해 둔 다른 내용이 화면으로 나가지 않게, 유튜브 영상 주소일 때만 돌려준다.
+        url = ytdlp.video_url(system.clipboard_text())
+        if not url:
+            raise YtdlpError("clipboard", "복사한 유튜브 링크가 없습니다. 유튜브에서 링크를 복사한 뒤 다시 눌러 주세요.")
+        return {"url": url}
 
     @app.post("/api/show")
     def show() -> bool:
@@ -192,6 +242,12 @@ def create_app(data: Path, output: Path, tools: Tools, window: Window | None = N
     @app.delete("/api/login")
     async def logout():
         cookies.clear()
+
+    @app.get("/")
+    async def page():
+        # 고른 테마를 처음부터 넣어, 다른 색이 잠깐 보이지 않게 한다.
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        return HTMLResponse(html.replace('data-theme="auto"', f'data-theme="{theme.name}"', 1))
 
     app.mount("/", StaticFiles(directory=ROOT / "static", html=True))
     return app

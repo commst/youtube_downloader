@@ -2,6 +2,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from fastapi.testclient import TestClient
 from app import system, ytdlp
 from app.app import create_app
 from app.jobs import unused
+from app.theme import THEMES
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_ytdlp.py"))]
 COOKIES = "\n".join([
@@ -228,3 +230,90 @@ def test_qualities_for_tall_and_wide_videos():
     def best(w, h):
         return ytdlp.summarize({"formats": [{"vcodec": "x", "width": w, "height": h}]})["qualities"][0]
     assert best(1080, 1920) == 1080 and best(1920, 804) == 1080 and best(3840, 2160) == 2160
+
+
+def test_playable():
+    playable = lambda **info: ytdlp.summarize(info)["playable"]  # noqa: E731
+    assert playable() and playable(playable_in_embed=True, age_limit=0)
+    assert not playable(playable_in_embed=False) and not playable(age_limit=18)
+
+
+def test_theme_is_remembered(client):
+    assert 'data-theme="auto"' in client.get("/").text
+    assert client.put("/api/theme", json={"theme": "nam"}).status_code == 200
+    assert 'data-theme="nam"' in client.get("/").text
+    assert client.put("/api/theme", json={"theme": '"><script>'}).json()["code"] == "theme"
+    (client.data / "theme").write_bytes(b"\xff")
+    assert 'data-theme="auto"' in client.get("/").text
+
+
+def test_theme_backgrounds_match_screen():
+    style = (Path(system.__file__).parent / "static" / "style.css").read_text(encoding="utf-8")
+    for name, color in THEMES.items():
+        block = ":root" if name in ("auto", "hanji") else f'[data-theme="{name}"]'
+        assert f"--bg: {color.lower()};" in style.split(block + " {", 1)[1].split("}", 1)[0], name
+
+
+def test_clipboard_gives_only_youtube_links(client, monkeypatch):
+    monkeypatch.setattr(system, "clipboard_text", lambda: " https://youtu.be/dQw4w9WgXcQ?si=x\n")
+    assert client.post("/api/clipboard").json() == {"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    monkeypatch.setattr(system, "clipboard_text", lambda: "비밀번호")
+    r = client.post("/api/clipboard")
+    assert r.status_code == 422 and "비밀번호" not in r.text
+
+
+def test_choose_folder(tmp_path):
+    class FakeWindow:
+        loaded = True
+        answer = None
+
+        def choose_folder(self, now):
+            return self.answer
+
+    def start():
+        app = create_app(tmp_path, tmp_path / "output", FakeTools(), window)
+        return TestClient(app, base_url="http://127.0.0.1", headers={"X-Downloader": "1"})
+
+    window, chosen = FakeWindow(), tmp_path / "내 영상"
+    chosen.mkdir()
+    (tmp_path / "gate").touch()
+    with start() as c:
+        assert c.post("/api/folder").json() == {"output": str(tmp_path / "output")}  # 취소
+        window.answer = tmp_path / "없는 폴더"
+        assert c.post("/api/folder").json()["code"] == "folder"
+        window.answer = chosen
+        assert c.post("/api/folder").json() == {"output": str(chosen)}
+        add(c)
+        until(lambda: list(states(c).values()) == ["done"])
+        assert [f.name for f in chosen.iterdir()] == ["시험 영상.mp4"]
+    with start() as c:  # 다시 켜도 그대로다
+        assert c.get("/api/app").json()["output"] == str(chosen)
+
+
+def test_missing_folder_fails_before_download(client):
+    (client.data / "file").touch()
+    client.app.state.queue.output = client.data / "file" / "x"
+    add(client)
+    until(lambda: list(states(client).values()) == ["failed"])
+    assert client.get("/api/jobs").json()["jobs"][0]["code"] == "folder"
+
+
+def test_info_progress(client):
+    assert client.get("/api/info/a").json() is None
+    with ThreadPoolExecutor() as pool:
+        answer = pool.submit(client.post, "/api/info", json={"url": "youtu.be/slowslowslo", "key": "a"})
+        until(lambda: (client.get("/api/info/a").json() or {}).get("percent") == 60)
+        assert answer.result().json()["title"] == "시험 <b>영상</b>"
+    assert client.get("/api/info/a").json() is None
+
+
+def test_info_progress_never_goes_back():
+    progress = ytdlp.InfoProgress()
+    seen = []
+    for line in ["[youtube] x: Downloading webpage", "[youtube] x: Downloading tv client config",
+                 "[youtube] x: Downloading player abc-tv", "[youtube] x: Downloading tv player API JSON",
+                 "[youtube] x: Downloading webpage", "[youtube] [jsc:deno] Solving JS challenges using deno",
+                 "[youtube] x: Downloading m3u8 information"]:
+        progress.feed(line)
+        seen.append(progress.percent)
+    assert seen == [25, 40, 40, 60, 60, 75, 90]

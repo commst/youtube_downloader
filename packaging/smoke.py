@@ -8,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import unicodedata
 import urllib.error
 import urllib.request
 from contextlib import closing, contextmanager
@@ -56,13 +55,18 @@ def main() -> None:
         print(about)
         assert about["shortcut"]
         with urllib.request.urlopen(URL) as r:
-            assert "주소만 붙여넣으세요" in r.read().decode()
+            assert "<title>Youtube Downloader" in r.read().decode()
 
         status, answer = call("api/shortcut", {})
         assert status == 200, answer
         names = [f.name for f in desktop_folder().iterdir()]
         print("바탕 화면:", names)
-        assert any(FOLDER in n or "다운로더" in n for n in map(normal, names))
+        assert any(n.startswith(NAME) for n in names)
+
+        subprocess.run(["pbcopy"] if MAC else ["clip"], input=b"https://youtu.be/jNQXAC9IVRw", check=True)
+        status, answer = call("api/clipboard", {})
+        print("복사한 링크:", status, answer)
+        assert answer == {"url": "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
 
         with firefox_with_login(temp / "firefox" / "test"):
             status, answer = call("api/login/firefox", {})
@@ -103,7 +107,7 @@ def check_window(program: Path, env: dict[str, str], temp: Path) -> None:
     try:
         code = subprocess.run([program, "--check-window", report], env=env, timeout=180).returncode
         print(report.read_text(encoding="utf-8"))
-        assert code == 0, "로그인 창에서 쿠키를 읽지 못했습니다."
+        assert code == 0, "전용 창 확인에서 실패한 것이 있습니다. 위의 내용을 보세요."
 
         app = subprocess.Popen([program], env=env)
         try:
@@ -157,10 +161,6 @@ def firefox_with_login(profile: Path):
         yield
     finally:
         stop(browser)
-
-
-def normal(name: str) -> str:
-    return unicodedata.normalize("NFC", name)
 
 
 if __name__ == "__main__":

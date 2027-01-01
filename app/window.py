@@ -1,9 +1,12 @@
 """프로그램의 전용 창과 유튜브 로그인 창."""
 
+import ctypes
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import webview
@@ -48,11 +51,12 @@ class Window:
         self.main: webview.Window | None = None
         self.login: webview.Window | None = None
         self.loaded = self.closed = False
+        self.choosing = threading.Lock()
 
-    def run(self, then: Callable[[], None] | None = None, **page) -> None:
+    def run(self, then: Callable[[], None] | None = None, background: str = "#F3F1EC", **page) -> None:
         """창을 열고, 닫힐 때까지 기다린다. 메인 스레드에서만 부를 수 있다."""
         self.main = webview.create_window(system.NAME, width=1120, height=860, min_size=(420, 560),
-                                          background_color="#BFD6FF", text_select=True, **page)
+                                          background_color=background, text_select=True, **page)
         self.main.events.loaded += self._on_loaded
         self.main.events.closed += self._on_closed
         try:
@@ -76,6 +80,16 @@ class Window:
     def show(self) -> None:
         self.main.restore()
         self.main.show()
+
+    def choose_folder(self, now: Path) -> Path | None:
+        """폴더를 고르는 창을 연다. 취소하면 None을 돌려준다."""
+        if not self.choosing.acquire(blocking=False):  # 이미 열려 있다
+            return None
+        try:
+            found = self.main.create_file_dialog(webview.FileDialog.FOLDER, directory=str(now))
+        finally:
+            self.choosing.release()
+        return Path(found[0]) if found else None
 
     def log_in(self, save: Callable[[str], None]) -> None:
         """로그인 창을 연다. 로그인이 끝나면 쿠키를 save에 넘기고 창을 닫는다."""
@@ -109,6 +123,33 @@ class Window:
                 logging.exception("로그인 정보를 읽지 못했습니다")
 
 
+def _own_dialogs() -> list[int]:
+    """이 프로그램이 띄운 대화 상자를 찾는다. 다른 프로그램의 것은 건드리지 않는다."""
+    user32, found, dialog, owner = ctypes.windll.user32, [], None, ctypes.c_ulong()
+    while dialog := user32.FindWindowExW(None, dialog, "#32770", None):
+        user32.GetWindowThreadProcessId(dialog, ctypes.byref(owner))
+        if owner.value == os.getpid() and user32.IsWindowVisible(dialog):
+            found.append(dialog)
+    return found
+
+
+def _check_folder_dialog(shell: Window) -> str:
+    """폴더를 고르는 창이 열리는지 보고, 취소를 누른 것처럼 닫는다."""
+    answers, opened = [], False
+    thread = threading.Thread(target=lambda: answers.append(shell.choose_folder(Path.home())), daemon=True)
+    thread.start()
+    for _ in range(40):
+        thread.join(1)
+        if not thread.is_alive():
+            break
+        for dialog in _own_dialogs():  # 막 열린 창은 닫으라는 말을 놓칠 수 있어 닫힐 때까지 보낸다
+            opened = True
+            ctypes.windll.user32.PostMessageW(dialog, 0x0010, 0, 0)  # WM_CLOSE
+    if opened and answers == [None]:
+        return "폴더 고르는 창: 정상"
+    return f"폴더 고르는 창: 실패 (열림 {opened}, 답 {answers})"
+
+
 def check(report: str) -> int:
     """설치 파일을 만든 뒤, 로그인 창이 열리고 쿠키를 읽을 수 있는지 적어 남긴다."""
     shell, lines, saved = Window(), [], threading.Event()
@@ -120,6 +161,8 @@ def check(report: str) -> int:
     def steps() -> None:
         try:
             shell.main.events.loaded.wait(60)
+            if system.WINDOWS:
+                lines.append(_check_folder_dialog(shell))
             shell.log_in(save)
             login = shell.login
             time.sleep(15)
@@ -138,4 +181,4 @@ def check(report: str) -> int:
     shell.run(steps, html="<p>시험</p>")
     with open(report, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
-    return 0 if saved.is_set() else 1
+    return 0 if saved.is_set() and not any("실패" in x for x in lines) else 1

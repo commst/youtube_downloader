@@ -17,6 +17,7 @@ import uvicorn
 
 from app import system, window
 from app.app import create_app
+from app.theme import ThemeStore
 from app.tools import Tools
 
 PORT = 47820
@@ -97,7 +98,7 @@ def run(port: int) -> None:
     server = threading.Thread(target=background)  # 창은 메인 스레드에서만 띄울 수 있다
     server.start()
     port = ready.result()
-    shell.run(url=f"http://127.0.0.1:{port}/")
+    shell.run(url=f"http://127.0.0.1:{port}/", background=ThemeStore(system.data_folder()).background)
     server.join()
 
 
